@@ -66,7 +66,7 @@ On a Mac there is no gamepad, so the daemon stays disarmed (and says so). On Lin
 cargo test --workspace                                   # Rust
 RC_TEST_UINPUT=1 cargo test -p control_daemon --test evdev   # Linux, needs /dev/uinput
 cmake -S ui -B build/ui -G Ninja && cmake --build build/ui && ctest --test-dir build/ui
-# CRSF library tests: copy deps/elrs_joy into a ROS 2 (Jazzy) workspace's src/, then
+# CRSF library tests: copy deps/elrs_joy into a ROS 2 (Lyrical) workspace's src/, then
 colcon build --packages-up-to elrs_joy_crsf_node
 colcon test --packages-select elrs_joy_crsf_protocol elrs_joy_crsf_node
 ```

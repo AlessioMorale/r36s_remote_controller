@@ -11,7 +11,7 @@ jobs:
   ros:
     name: colcon test (elrs_joy)
     runs-on: ubuntu-24.04
-    container: ros:jazzy-ros-base
+    container: ros:lyrical-ros-base-resolute
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
@@ -19,12 +19,12 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ros-dev-tools libboost-dev libasio-dev ros-jazzy-diagnostic-updater
+            ros-dev-tools libboost-dev libasio-dev ros-lyrical-diagnostic-updater
       - name: Build and test
         shell: bash
         run: |
           mkdir -p ws/src && cp -r deps/elrs_joy ws/src/
-          cd ws && source /opt/ros/jazzy/setup.bash
+          cd ws && source /opt/ros/lyrical/setup.bash
           colcon build --packages-up-to elrs_joy_crsf_node
           colcon test --packages-select elrs_joy_crsf_protocol elrs_joy_crsf_node
           colcon test-result --verbose

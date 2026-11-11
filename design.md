@@ -40,7 +40,7 @@ flowchart LR
         wifi --> lb
     end
 
-    subgraph RB["Robot (ROS 2 Jazzy)"]
+    subgraph RB["Robot (ROS 2 Lyrical)"]
         rx["ELRS RX"]
         crsf["crsf_joy_node<br/>(elrs_joy)"]
         teleop["teleop_twist_joy"]

@@ -58,7 +58,7 @@ Status key: **Verified** the plan's check ran and passed; **Tested** works in th
 
 * **Platform**: Armbian noble (RC5) instead of choosing between Armbian trixie and dArkOS. The arkos4clone (d)ArkOS rootfs was tried first and dropped.
 * **Video**: the Foxglove-bridge video path was tested on the real system and lags too much for teleoperation, so WebRTC is now the primary video path. Besides the Foxglove and Lichtblick path, the robot can stream H.264 over WebRTC (gst-plugins-rs `webrtcsink`) to a native view in the UI. Works with software x264 on the Pi 5 and needs no WebEngine on the handheld. Measurements and caveats: results.md, "WebRTC spike".
-* **Robot**: ROS 2 Lyrical on Ubuntu 26.04, not Jazzy. The older units and docs still say Jazzy.
+* **Robot**: every system on the rover runs ROS 2 Lyrical on Ubuntu 26.04, not Jazzy. The design, README and CI now say Lyrical; the earlier results in results.md were measured in Jazzy containers.
 * **Install layout**: everything the project installs on the handheld goes under `/opt/kvn_remote_control`.
 * **Repository**: `deps/elrs_joy` is the only submodule; the robot packages live in the kvn-robot repository.
 * **UI**: Slamming Works look, and fixes needed for Qt 6.4 (the device's Qt).
