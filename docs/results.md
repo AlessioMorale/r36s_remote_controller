@@ -81,6 +81,12 @@ and `/dev/elrs_tx` resolves to it after a reboot. **Pending**: `stty 921600`, 5 
 module attached.
 
 ### T1.4 WiFi and ZeroTier: Pending
+**Access point mode: Partly.** The menu switches the dongle between client and access point
+(`WifiMode`, NetworkManager profile `rc-ap`, `provision.sh` stage `wifi`). Verified on a desktop
+only: the unit tests run the switch, the failure path, the automatic retry and the persisted choice
+against a fake `nmcli`, and the menu was checked in offscreen screenshots. **Pending**: running the
+`wifi` stage on the R36S with the dongle plugged in, the AP starting on 5 GHz channel 36, the
+robot joining it at 10.42.0.10, and video over it.
 ### T1.5 Lichtblick on device: Partly
 `lichtblick/build.sh` (pinned v1.29.1) and `layout.json` are written; neither was run or
 loaded in Lichtblick. The handheld image has no Qt WebEngine, so the native WebRTC view is

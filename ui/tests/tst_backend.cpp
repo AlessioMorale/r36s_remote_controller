@@ -1,21 +1,25 @@
 // Unit tests for the UI backend: IPC framing, IpcClient (against a real
 // QLocalServer), TelemetryModel / AlarmModel / ParamModel parsing, and the
-// zerotier-cli JSON parsers used by NetStatus.
+// zerotier-cli JSON parsers used by NetStatus, and WifiMode against a fake nmcli.
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QFile>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
 
 #include "AlarmModel.h"
+#include "AppConfig.h"
 #include "IpcClient.h"
 #include "IpcFraming.h"
 #include "NetStatus.h"
 #include "ParamModel.h"
 #include "TelemetryModel.h"
+#include "WifiMode.h"
 
 namespace {
 QJsonObject json(const char* s) { return QJsonDocument::fromJson(QByteArray(s)).object(); }
@@ -422,6 +426,139 @@ class TstBackend : public QObject {
         "enx00e04c361458\t0008A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n";
     QCOMPARE(NetStatus::parseDefaultRoute(route), QString("enx00e04c361458"));
     QCOMPARE(NetStatus::parseDefaultRoute("Iface\tDestination\n"), QString());
+  }
+
+  // -------------------------------------------------------------- WiFi client / access point
+  void nmcliParsers() {
+    QCOMPARE(WifiMode::splitTerse("a\\:b:yes:wlan0"), QStringList({"a:b", "yes", "wlan0"}));
+    QCOMPARE(WifiMode::splitTerse("back\\\\slash::"), QStringList({"back\\slash", "", ""}));
+    const auto c = WifiMode::parseConnections(
+        "Wired connection 1:yes:enx00e04c361458\nrover-wifi:no:\nrc-ap:yes:wlx1cbfce000001\n\nbad\n");
+    QCOMPARE(c.size(), 3);
+    QCOMPARE(c[0].name, QString("Wired connection 1"));
+    QVERIFY(c[0].active);
+    QVERIFY(!c[1].active);
+    QCOMPARE(c[1].device, QString());
+    QCOMPARE(c[2].device, QString("wlx1cbfce000001"));
+    QCOMPARE(WifiMode::parseConnections("x:no:--").value(0).device, QString());
+    QCOMPARE(WifiMode::errorLine("\nError: Connection activation failed: No suitable device found.\nmore\n"),
+             QString("Connection activation failed: No suitable device found."));
+  }
+
+  void apRobotHost() {
+    AppConfig cfg;
+    cfg.loadFromJson(json(R"({"robot": {"host": "10.147.17.10", "signaller_port": 8443},
+                              "wifi": {"ap_robot_host": "10.42.0.10"}})"));
+    QSignalSpy spy(&cfg, &AppConfig::robotHostChanged);
+    QCOMPARE(cfg.robotHost(), QString("10.147.17.10"));
+    cfg.setApActive(true);
+    QCOMPARE(cfg.robotHost(), QString("10.42.0.10"));
+    QCOMPARE(cfg.signallerUri(), QString("ws://10.42.0.10:8443"));
+    cfg.setApActive(true);
+    QCOMPARE(spy.size(), 1);
+    cfg.setApActive(false);
+    QCOMPARE(cfg.robotHost(), QString("10.147.17.10"));
+    QCOMPARE(spy.size(), 2);
+  }
+
+  void wifiModeAgainstFakeNmcli() {
+    QCoreApplication::setOrganizationName(QStringLiteral("pizzarobotics-tests"));
+    QSettings().remove(QStringLiteral("wifi/mode"));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // A fake nmcli with the AP profile's state ("yes"/"no") in a file; "fail" makes `up` fail.
+    const QString script = dir.filePath("nmcli");
+    {
+      QFile f(script);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write(R"(#!/bin/sh
+d=$(dirname "$0")
+a=$(cat "$d/state")
+case "$*" in
+  "-t -f NAME,ACTIVE,DEVICE connection show")
+    dev=; [ "$a" = yes ] && dev=wlx1cbfce000001
+    printf 'Wired connection 1:yes:enx00e04c361458\nrover-wifi:no:\nrc-ap:%s:%s\n' "$a" "$dev" ;;
+  "-g 802-11-wireless.ssid connection show id rc-ap") echo 'kvn\:rc' ;;
+  "--wait 30 connection up id rc-ap")
+    if [ -e "$d/fail" ]; then echo "Error: Connection activation failed: No suitable device found." >&2; exit 4; fi
+    echo yes > "$d/state" ;;
+  "--wait 15 connection down id rc-ap") echo no > "$d/state" ;;
+  *) echo "Error: unexpected arguments: $*" >&2; exit 2 ;;
+esac
+)");
+      f.close();
+      QVERIFY(f.setPermissions(f.permissions() | QFileDevice::ExeOwner));
+    }
+    auto writeFile = [&](const char* name, const QByteArray& content) {
+      QFile f(dir.filePath(name));
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write(content);
+    };
+    writeFile("state", "no\n");
+
+    AppConfig cfg;
+    cfg.loadFromJson(QJsonObject{{"net", QJsonObject{{"poll_ms", 100}}},
+                                 {"wifi", QJsonObject{{"nmcli", script}, {"retry_ms", 300}}}});
+    {
+      WifiMode w(&cfg);
+      w.start();
+      QTRY_VERIFY(w.available());
+      QCOMPARE(w.mode(), QString("client"));
+      QCOMPARE(w.wanted(), QString("client"));
+      QTRY_COMPARE(w.apSsid(), QString("kvn:rc"));
+
+      // Client -> AP.
+      QSignalSpy done(&w, &WifiMode::finished);
+      w.setMode("ap");
+      QVERIFY(w.busy());
+      QTRY_COMPARE(done.size(), 1);
+      QVERIFY(done[0][0].toBool());
+      QTRY_COMPARE(w.mode(), QString("ap"));
+      QCOMPARE(w.apDevice(), QString("wlx1cbfce000001"));
+      QCOMPARE(QSettings().value("wifi/mode").toString(), QString("ap"));
+
+      // AP -> client.
+      w.setMode("client");
+      QTRY_COMPARE(done.size(), 2);
+      QVERIFY(done[1][0].toBool());
+      QTRY_COMPARE(w.mode(), QString("client"));
+
+      // A failed start reports nmcli's reason.
+      writeFile("fail", "");
+      w.setMode("ap");
+      QTRY_COMPARE(done.size(), 3);
+      QVERIFY(!done[2][0].toBool());
+      QCOMPARE(w.error(), QString("Connection activation failed: No suitable device found."));
+      QCOMPARE(w.mode(), QString("client"));
+      QFile::remove(dir.filePath("fail"));
+      // ... and the persisted choice is retried on its own (retry_ms), without a toast.
+      QTRY_COMPARE(w.mode(), QString("ap"));
+      QCOMPARE(done.size(), 3);
+      QCOMPARE(w.error(), QString());
+    }
+
+    // The choice survives a restart: a new instance brings the AP back up by itself.
+    writeFile("state", "no\n");
+    {
+      WifiMode w(&cfg);
+      QCOMPARE(w.wanted(), QString("ap"));
+      w.start();
+      QTRY_COMPARE(w.mode(), QString("ap"));
+    }
+    QSettings().remove(QStringLiteral("wifi/mode"));
+
+    // No nmcli: not available, with the reason.
+    AppConfig none;
+    none.loadFromJson(QJsonObject{{"wifi", QJsonObject{{"nmcli", dir.filePath("missing")}}}});
+    WifiMode w(&none);
+    w.start();
+    QTRY_VERIFY(w.unavailableReason().contains("not found"));
+    QVERIFY(!w.available());
+    QSignalSpy done(&w, &WifiMode::finished);
+    w.setMode("ap");
+    QCOMPARE(done.size(), 1);
+    QVERIFY(!done[0][0].toBool());
+    QSettings().remove(QStringLiteral("wifi/mode"));
   }
 };
 

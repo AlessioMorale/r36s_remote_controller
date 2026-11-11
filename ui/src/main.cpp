@@ -1,5 +1,5 @@
-// Native handheld UI host (design §3.2). Thin C++: IPC client, models, and
-// network status, exposed to QML as singletons in the `RcBackend` module.
+// Native handheld UI host (design §3.2). Thin C++: IPC client, models,
+// network status and the WiFi client / access point switch, exposed to QML as singletons in the `RcBackend` module.
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFontDatabase>
@@ -22,6 +22,7 @@
 #include "ParamModel.h"
 #include "TelemetryModel.h"
 #include "WebrtcVideo.h"
+#include "WifiMode.h"
 
 Q_LOGGING_CATEGORY(lcMain, "rc.main")
 
@@ -96,6 +97,11 @@ int main(int argc, char** argv) {
   NetStatus net(cfg);
   HostBattery host;
   WebrtcVideo webrtc;
+  WifiMode wifi(cfg);
+
+  // In access point mode the robot is reached at wifi.ap_robot_host, not over the VPN.
+  QObject::connect(&wifi, &WifiMode::changed, &app,
+                   [&] { cfg->setApActive(wifi.mode() == QLatin1String("ap")); });
 
   QObject::connect(&ipc, &IpcClient::telemetryReceived, &telemetry, &TelemetryModel::update);
   QObject::connect(&ipc, &IpcClient::alarmReceived, &alarms, &AlarmModel::apply);
@@ -130,6 +136,7 @@ int main(int argc, char** argv) {
   qmlRegisterSingletonInstance("RcBackend", 1, 0, "Net", &net);
   qmlRegisterSingletonInstance("RcBackend", 1, 0, "Host", &host);
   qmlRegisterSingletonInstance("RcBackend", 1, 0, "Webrtc", &webrtc);
+  qmlRegisterSingletonInstance("RcBackend", 1, 0, "Wifi", &wifi);
 
   QQmlApplicationEngine engine;
   QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -139,6 +146,7 @@ int main(int argc, char** argv) {
 
   ipc.start();
   net.start();
+  wifi.start();
 
   if (parser.isSet(QStringLiteral("screenshot"))) {
     const QString out = parser.value(QStringLiteral("screenshot"));

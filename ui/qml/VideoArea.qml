@@ -26,6 +26,14 @@ Item {
     readonly property bool viewReady: lbLoader.item !== null && lbLoader.item.ready === true
 
     onWantedRtcChanged: syncWebrtc()
+    // WiFi client <-> access point moves the robot to another address (AppConfig.robotHost).
+    Connections {
+        target: AppConfig
+        function onRobotHostChanged() {
+            area.syncWebrtc()
+            if (lbLoader.item) lbLoader.item.url = AppConfig.lichtblickUrl
+        }
+    }
     Component.onCompleted: syncWebrtc()
     function syncWebrtc() {
         if (wantedRtc)
@@ -53,7 +61,7 @@ Item {
         if (!AppConfig.lichtblickEnabled && !useWebrtc) return "Lichtblick disabled in config"
         if (!AppConfig.webEngineAvailable) return "built without QtWebEngine"
         if (Net.link === "down") return "no network (WiFi or Ethernet)"
-        if (Net.vpn === "down") return "VPN down"
+        if (Net.vpn === "down" && !AppConfig.apActive) return "VPN down"
         if (!Net.robotReachable) return "robot bridge " + Net.robotEndpoint + " unreachable"
         return ""
     }

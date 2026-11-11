@@ -447,6 +447,7 @@ The actual achieved rate is verified on hardware (plan A4).
 * Robot firewall (nftables): port 8765 is accepted only on the ZeroTier interface. ZeroTier flow rules may further restrict access to the handheld and dev machines.
 * ZeroTier may fail to come up without internet access, or may fall back to a relayed path. Both cases are **degraded mode**, not failures.
 * The native UI shows the VPN path state (direct or relayed), because a relayed path makes video unusable.
+* **Access point mode**, for places with no WiFi network: the menu switches the handheld's dongle to an access point (NetworkManager profile `rc-ap`, 5 GHz channel 36, DHCP on 10.42.0.0/24) and the robot joins it at a fixed address, 10.42.0.10. There is no uplink, so ZeroTier is not used: the UI talks to the robot at `wifi.ap_robot_host` instead of its ZeroTier IP. The robot's firewall must therefore also accept the bridge and signalling ports from 10.42.0.0/24 on its WiFi interface. The AP uses 5 GHz so that it does not share the 2.4 GHz band with the ELRS control link.
 
 ## 6. Safety
 

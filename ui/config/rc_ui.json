@@ -32,6 +32,12 @@
     "robot_node_id": "",
     "poll_ms": 2000
   },
+  "wifi": {
+    "nmcli": "nmcli",
+    "ap_connection": "rc-ap",
+    "ap_robot_host": "10.42.0.10",
+    "retry_ms": 15000
+  },
   "ui": {
     "theme": "dark",
     "layout": "B",

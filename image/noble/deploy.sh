@@ -6,6 +6,8 @@
 #
 # RC_SUDO_PASSWORD is the device user's sudo password (leave unset for passwordless sudo). It is
 # sent on stdin to `sudo -S` and never written to disk or the command line.
+# RC_WIFI_COUNTRY, RC_AP_SSID, RC_AP_PSK, RC_AP_BAND, RC_AP_CHANNEL: access point settings (see
+# provision.sh). They travel in /tmp/rc-dist/wifi.env (mode 600), which provision.sh deletes.
 # Needs SSH key login to the device. Reboots the device when provision.sh exits with status 10.
 set -euo pipefail
 
@@ -38,6 +40,13 @@ copy_dist() { # /tmp is cleared by a reboot, so this runs before every pass
   cp "$root"/systemd/*.service "$root"/systemd/*.rules "$dist/systemd/"
   remote 'rm -rf /tmp/rc-dist && mkdir -p /tmp/rc-dist'
   COPYFILE_DISABLE=1 tar -C "$dist" -cf - . | remote 'tar -C /tmp/rc-dist -xf -'
+  local v line=""
+  for v in RC_WIFI_COUNTRY RC_AP_SSID RC_AP_PSK RC_AP_BAND RC_AP_CHANNEL; do
+    [ -n "${!v:-}" ] && line+="$v=$(printf '%q' "${!v}")"$'\n'
+  done
+  if [ -n "$line" ]; then
+    printf '%s' "$line" | remote 'umask 077; cat > /tmp/rc-dist/wifi.env'
+  fi
 }
 
 wait_for_ssh() { # wait until the device went down and came back

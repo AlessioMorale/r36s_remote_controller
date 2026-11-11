@@ -69,7 +69,7 @@ While the menu is open the sticks are forced neutral and the robot is not driven
 
 ## Menu
 
-Sections, top to bottom: **ELRS module** (the TX module's own parameters: packet rate, telemetry ratio, power, bind), **Input** (stick calibration), **System** (network/VPN with the active interface, every connected interface's IP address, robot bridge, theme, versions). Values with `‹ ›` are editable; a change is sent to the module only when you press A.
+Sections, top to bottom: **ELRS module** (the TX module's own parameters: packet rate, telemetry ratio, power, bind), **Input** (stick calibration), **System** (network/VPN with the active interface, every connected interface's IP address, WiFi mode, robot bridge, theme, versions). Values with `‹ ›` are editable; a change is sent to the module, or the WiFi switched, only when you press A.
 
 | ELRS parameters | System |
 |---|---|
@@ -86,6 +86,31 @@ The UI treats WiFi and Ethernet (for example a USB Ethernet adapter) the same wa
 | `"off"` | No detection: the indicator shows `Net` |
 
 The status bar always shows the primary interface's IPv4 address (`no IP` when nothing is connected), and the menu's System section lists every connected interface with its addresses. The older `net.wifi_interface` key is ignored, except that `""` still means `"off"`. An existing `/etc/rc/ui.json` that still has `"wlan0"` there therefore also works over Ethernet.
+
+## WiFi access point
+
+Where there is no WiFi network to join, the handheld can be the access point and the robot joins it. In the menu, System, **WiFi mode**: `‹ ›` picks `Client` or `Access point`, A switches, B reverts. Video drops for a few seconds while the dongle changes mode; driving is not affected (ELRS).
+
+| Mode | What happens | Robot address |
+|---|---|---|
+| Client (default) | NetworkManager joins a known network, as before | `robot.host` (ZeroTier) |
+| Access point | The `rc-ap` profile is up: SSID `kvn-rc`, WPA2, 5 GHz channel 36, the handheld is 10.42.0.1 and hands out addresses by DHCP. The menu shows the SSID; the status bar shows `AP` | `wifi.ap_robot_host` (10.42.0.10) |
+
+The choice is kept across restarts: with `Access point` chosen, the UI brings the AP up after boot and again whenever it drops (for example when the dongle is replugged), at most every `wifi.retry_ms`. A failure shows in the menu as `WiFi error` with NetworkManager's reason. `Client` only takes the AP down; NetworkManager then rejoins whatever known network it finds.
+
+`/etc/rc/ui.json`, section `wifi`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `nmcli` | `nmcli` | The NetworkManager CLI. `tools/fake_nmcli.sh` stands in for it on a desktop |
+| `ap_connection` | `rc-ap` | The AP profile (created by `provision.sh`). `""` hides the setting |
+| `ap_robot_host` | `10.42.0.10` | The robot's address on the AP |
+| `retry_ms` | `15000` | Minimum time between automatic attempts to bring the AP back |
+
+Setting it up: `RC_WIFI_COUNTRY=<code> RC_AP_PSK=<passphrase> image/noble/deploy.sh user@host --no-build` (the `wifi` stage of `provision.sh`; see its header for the SSID, band and channel). It installs `dnsmasq-base`, the 88x2bu driver options, the regulatory country, the AP profile and a polkit rule that lets the `rc` user bring connections up and down (it cannot edit them). The robot needs, in the kvn-robot repository:
+
+* a NetworkManager profile for SSID `kvn-rc` with the static address 10.42.0.10/24, and a higher `connection.autoconnect-priority` than its usual network, so it joins the handheld whenever the AP is on;
+* its firewall to accept the bridge (8765) and signalling (8443) ports from 10.42.0.0/24, not only on ZeroTier.
 
 ## Degraded states
 

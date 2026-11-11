@@ -30,6 +30,9 @@ class AppConfig;
 // * path:  from `zerotier-cli -j peers` for the robot's node id: "direct" when
 //          the peer has an active, non-expired path, "relayed" otherwise;
 //          "unknown" without a node id or zerotier-cli.
+// While the handheld runs its own access point (AppConfig::apActive, see WifiMode) the link is
+// shown as "AP", the VPN and path are ignored (the AP has no uplink), and the probe targets
+// wifi.ap_robot_host instead of robot.host.
 // * robotReachable: TCP connect probe to robot.host and the active video source's port (signaller_port for webrtc, else bridge_port); latency is the
 //          connect time. Goes true on one success, false after two failures.
 class NetStatus : public QObject {
@@ -47,7 +50,7 @@ class NetStatus : public QObject {
   Q_PROPERTY(bool zerotierAvailable READ zerotierAvailable NOTIFY changed)
   Q_PROPERTY(QString summary READ summary NOTIFY changed)
   Q_PROPERTY(bool degraded READ degraded NOTIFY changed)
-  Q_PROPERTY(QString robotEndpoint READ robotEndpoint CONSTANT)
+  Q_PROPERTY(QString robotEndpoint READ robotEndpoint NOTIFY changed)
 
  public:
   struct VpnResult {
@@ -107,6 +110,7 @@ class NetStatus : public QObject {
   void runZt(const QStringList& args, std::function<void(bool ok, const QByteArray&)> done);
   void probe();
   void probeResult(bool ok);
+  void robotHostChanged();
   void set(QString& field, const QString& v);
 
   const AppConfig* m_cfg;

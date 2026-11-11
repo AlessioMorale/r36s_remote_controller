@@ -80,9 +80,11 @@ Armbian-unofficial 25.08.0-trunk, Ubuntu 24.04 (noble), installed after the arko
 
 | Item | Value |
 |---|---|
-| Model / chipset | |
-| In-tree driver, Armbian kernel (6.12) | |
+| Model / chipset | Realtek RTL8822BU (AC1200, 2.4 and 5 GHz), USB |
+| In-tree driver, Armbian kernel (6.12) | `rtw88_8822bu` is not built in this kernel; the out-of-tree `88x2bu` (rtl88x2bu 5.13.1, DKMS) is installed |
 | In-tree driver, dArkOS kernel (4.4) | |
+| Access point | Supported by `88x2bu`. Options in `/etc/modprobe.d/rc-88x2bu.conf` (provision.sh): `rtw_power_mgnt=0` and `rtw_enusbss=0` (no power saving, which drops AP clients), `rtw_switch_usb_mode=0` (the R36S port is USB 2.0, so USB 3 mode does not apply), `rtw_country_code`. On a USB 2.0 port the dongle cannot reach its AC1200 rate, which video does not need, so the bandwidth is left at the driver default |
+| Regulatory domain | Was `00` (world): 5 GHz channels are no-initiate-radiation there, so a 5 GHz AP needs `RC_WIFI_COUNTRY` |
 
 ## Network (T1.4)
 

@@ -65,6 +65,7 @@ add_library(rc_ui_backend STATIC
   src/NetStatus.cpp src/NetStatus.h
   src/HostBattery.cpp src/HostBattery.h
   src/WebrtcVideo.cpp src/WebrtcVideo.h
+  src/WifiMode.cpp src/WifiMode.h
 )
 target_include_directories(rc_ui_backend PUBLIC src)
 target_link_libraries(rc_ui_backend PUBLIC Qt6::Core Qt6::Network Qt6::Qml)

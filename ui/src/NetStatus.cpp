@@ -113,6 +113,22 @@ NetStatus::NetStatus(const AppConfig* cfg, QObject* parent) : QObject(parent), m
   m_probeTimeout.setSingleShot(true);
   m_probeTimeout.setInterval(cfg->probeTimeoutMs());
   connect(&m_probeTimeout, &QTimer::timeout, this, [this] { probeResult(false); });
+  connect(cfg, &AppConfig::robotHostChanged, this, &NetStatus::robotHostChanged);
+}
+
+void NetStatus::robotHostChanged() {
+  // A different robot address: forget the old probe result and ask the new one right away.
+  m_probeTimeout.stop();
+  if (QTcpSocket* s = std::exchange(m_sock, nullptr)) {
+    s->disconnect(this);
+    s->abort();
+    s->deleteLater();
+  }
+  m_failures = 0;
+  m_reachable = false;
+  m_latencyMs = -1;
+  emit changed();
+  if (m_probeTimer.isActive()) probe();
 }
 
 void NetStatus::start() {
@@ -248,6 +264,7 @@ QString NetStatus::robotEndpoint() const {
 }
 
 bool NetStatus::degraded() const {
+  if (m_cfg->apActive()) return !m_reachable;
   return !m_reachable || m_link.link == QLatin1String("down") || m_vpn == QLatin1String("down") ||
          m_path == QLatin1String("relayed");
 }
@@ -260,6 +277,11 @@ QString NetStatus::linkLabel() const {
 }
 
 QString NetStatus::summary() const {
+  if (m_cfg->apActive()) {
+    // Own access point: no uplink, so no VPN; only the robot on the AP matters.
+    if (!m_reachable) return QStringLiteral("AP · robot unreachable");
+    return m_latencyMs >= 0 ? QStringLiteral("AP %1 ms").arg(m_latencyMs) : QStringLiteral("AP");
+  }
   if (m_link.link == QLatin1String("down")) return QStringLiteral("No network");
   if (m_vpn == QLatin1String("down")) return QStringLiteral("VPN down");
   const QString kind = m_link.link == QLatin1String("wifi")       ? QStringLiteral("WiFi")

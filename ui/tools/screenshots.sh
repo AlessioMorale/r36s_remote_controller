@@ -19,6 +19,7 @@ cat > "$TMP/cfg.json" <<EOF
   "robot": {"host": "127.0.0.1", "bridge_port": $PORT, "probe_interval_ms": 500},
   "lichtblick": {"enabled": ${RC_SHOT_LICHTBLICK:-true}, "url": "file://$HERE/fake_lichtblick.html"},
   "net": {"interfaces": "off", "zerotier_cli": "zerotier-cli-missing-for-test"},
+  "wifi": {"nmcli": "$HERE/fake_nmcli.sh"},
   "ui": {"sound": false, "theme": "$THEME", "font_family": "${RC_SHOT_FONT:-}"} }
 EOF
 
@@ -27,7 +28,7 @@ shoot() { # name scenario delay_ms [mock extra args]
   python3 "$HERE/mock_daemon.py" --socket "$TMP/rc.sock" --scenario "$scen" --bridge-port $PORT "$@" 2>"$TMP/mock_$name.log" &
   local mpid=$!
   sleep 0.5
-  QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen} "$UI_BIN" --config "$TMP/cfg.json" --windowed --mute --theme "$THEME" \
+  FAKE_NMCLI_STATE="$TMP/nm_state" QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen} "$UI_BIN" --config "$TMP/cfg.json" --windowed --mute --theme "$THEME" \
       --screenshot "$OUT/$name$SUFFIX.png" --screenshot-delay "$delay" 2>&1 | grep -E 'screenshot|rror' || true
   kill $mpid 2>/dev/null || true; wait $mpid 2>/dev/null || true
   cp "$TMP/mock_$name.log" "$OUT/../mock_$name.log" 2>/dev/null || true

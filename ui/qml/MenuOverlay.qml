@@ -9,7 +9,8 @@ import RcBackend 1.0
 // arrow keys / Enter / Esc to the same handler for desktop testing.
 //
 // Rows are generated: the ELRS section from the module's `params` tree
-// (folders open sub-pages), then Input (stick calibration) and System.
+// (folders open sub-pages), then Input (stick calibration) and System (network, WiFi
+// client / access point, theme, versions).
 // Editable values change locally with left/right ("pending"), and A writes them
 // with `param_write`; B reverts a pending value, goes back, or closes the menu.
 Rectangle {
@@ -20,6 +21,7 @@ Rectangle {
     property int current: 0
     property string currentKey: ""
     property var pending: ({})      // param number -> raw value not yet written
+    property string wifiPending: "" // "client" / "ap" chosen with ‹ › but not applied yet
     property var busy: ({})         // request id -> { key, type, number }
     property bool calibrating: false
     property string toast: ""
@@ -28,7 +30,8 @@ Rectangle {
     readonly property var page: stack[stack.length - 1]
     readonly property var rows: buildRows(page, Params.revision, pending, busy, calibrating,
                                           Net.summary, Net.addresses, Net.robotReachable, Ipc.connected,
-                                          Ipc.daemonVersion, AppConfig.theme)
+                                          Ipc.daemonVersion, AppConfig.theme, AppConfig.robotHost, wifiPending,
+                                          Wifi.available, Wifi.mode, Wifi.wanted, Wifi.busy, Wifi.error, Wifi.apSsid)
     // A function, not a binding: as a property its first evaluation pulled in `rows`, whose
     // onRowsChanged handler writes `current`, which `row` depends on (a binding loop on Qt 6.4).
     function currentRow() { return current >= 0 && current < rows.length ? rows[current] : null }
@@ -57,6 +60,25 @@ Rectangle {
                  value: isBusy(key) ? "writing…" : Params.displayValue(p.number, hasPending ? pending[p.number] : undefined) }
     }
 
+    // WiFi: client (join known networks) or the handheld's own access point (WifiMode).
+    function wifiLabel(m) { return m === "ap" ? "Access point" : "Client" }
+    function wifiEffective() { return Wifi.mode === "ap" ? "ap" : "client" }
+    function wifiRows(r) {
+        if (!Wifi.available) {
+            r.push(info("i:wifi", "WiFi mode", "Client (AP " + Wifi.unavailableReason + ")"))
+            return
+        }
+        let v
+        if (Wifi.busy) v = Wifi.wanted === "ap" ? "starting AP…" : "stopping AP…"
+        else if (wifiPending !== "") v = wifiLabel(wifiPending)
+        else v = wifiLabel(wifiEffective()) + (Wifi.wanted === "ap" && Wifi.mode !== "ap" ? ", retrying" : "")
+        r.push({ kind: "wifi", key: "w:mode", label: "WiFi mode", value: v, pending: wifiPending !== "" })
+        if (Wifi.mode === "ap")
+            r.push(info("i:ap", "Access point", (Wifi.apSsid || "on") + " · robot " + AppConfig.robotHost))
+        if (Wifi.error !== "" && !Wifi.busy)
+            r.push(info("i:wifierr", "WiFi error", Wifi.error))
+    }
+
     function buildRows(pg) {
         const r = []
         if (pg.kind === "root") {
@@ -76,6 +98,7 @@ Rectangle {
             r.push(section("System"))
             r.push(info("i:net", "Network / VPN", Net.summary + (Net.linkInterface ? " · " + Net.linkInterface : "")))
             r.push(info("i:addr", "IP address", Net.addresses || (Net.link === "unknown" ? "detection off" : "none")))
+            wifiRows(r)
             r.push(info("i:bridge", "Robot bridge", Net.robotEndpoint + (Net.robotReachable ? ", reachable" : ", unreachable")))
             r.push({ kind: "choice", key: "c:theme", label: "Theme", value: Theme.dark ? "Night" : "Paper (sunlight)" })
             r.push(info("i:daemon", "Daemon", Ipc.connected ? (Ipc.daemonVersion || "?") + " · IPC v" + Ipc.protocolVersion
@@ -125,6 +148,7 @@ Rectangle {
     function reset() {
         stack = [{ kind: "root", title: "" }]
         pending = ({})
+        wifiPending = ""
         toast = ""
         setCurrent(firstFocusable())
     }
@@ -147,6 +171,11 @@ Rectangle {
         toast = text
         toastError = !!isError
         toastTimer.restart()
+    }
+
+    Connections {
+        target: Wifi
+        function onFinished(ok, message) { menu.showToast(message, !ok) }
     }
 
     Connections {
@@ -195,6 +224,11 @@ Rectangle {
         stack = s
     }
     function toggleTheme() { AppConfig.theme = Theme.dark ? "light" : "dark" }
+    function adjustWifi() {
+        const base = wifiPending !== "" ? wifiPending : wifiEffective()
+        const next = base === "ap" ? "client" : "ap"
+        wifiPending = next === wifiEffective() ? "" : next
+    }
 
     function activate(r) {
         switch (r.kind) {
@@ -221,6 +255,19 @@ Rectangle {
         case "choice":
             toggleTheme()
             break
+        case "wifi":
+            if (Wifi.busy) break
+            if (wifiPending !== "") {
+                showToast(wifiPending === "ap" ? "Starting access point: video drops for a few seconds"
+                                               : "Stopping access point: video drops until WiFi rejoins")
+                Wifi.setMode(wifiPending)
+                wifiPending = ""
+            } else if (Wifi.wanted !== wifiEffective()) {
+                Wifi.setMode(Wifi.wanted)   // retry now
+            } else {
+                showToast("‹ › to change, then A")
+            }
+            break
         }
     }
     function finishCalibration(save) {
@@ -237,12 +284,14 @@ Rectangle {
             if (!r) break
             if (r.kind === "param") adjust(-1)
             else if (r.kind === "choice") toggleTheme()
+            else if (r.kind === "wifi") { if (!Wifi.busy) adjustWifi() }
             else if (stack.length > 1) back()
             break
         case "right":
             if (!r) break
             if (r.kind === "param") adjust(1)
             else if (r.kind === "choice") toggleTheme()
+            else if (r.kind === "wifi") { if (!Wifi.busy) adjustWifi() }
             else if (r.kind === "folder") enter(r)
             break
         case "a":
@@ -251,6 +300,7 @@ Rectangle {
         case "b":
             if (calibrating) finishCalibration(false)
             else if (r && r.kind === "param" && r.pending) setPending(r.number, undefined)
+            else if (r && r.kind === "wifi" && wifiPending !== "") wifiPending = ""
             else if (stack.length > 1) back()
             else Ipc.request("menu_close")
             break
@@ -307,7 +357,7 @@ Rectangle {
             required property int index
             readonly property bool isSection: modelData.kind === "section"
             readonly property bool focused: index === menu.current
-            readonly property bool editable: modelData.kind === "param" || modelData.kind === "choice"
+            readonly property bool editable: modelData.kind === "param" || modelData.kind === "choice" || modelData.kind === "wifi"
             width: ListView.view.width
             height: isSection ? 28 : 34
             radius: 0
@@ -379,7 +429,7 @@ Rectangle {
             text: {
                 const r = menu.currentRow()
                 if (menu.calibrating) return "A save calibration · B cancel"
-                if (r && r.kind === "param")
+                if (r && (r.kind === "param" || r.kind === "wifi"))
                     return r.pending ? "A apply · B revert · L/R change" : "L/R change · A apply · B back"
                 return "D-pad move · A select · B " + (menu.stack.length > 1 ? "back" : "close") + " · Select close"
             }

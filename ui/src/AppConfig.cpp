@@ -103,6 +103,12 @@ void AppConfig::loadFromJson(const QJsonObject& root) {
   m_robotNodeId = str(net, "robot_node_id", m_robotNodeId);
   m_netPollMs = num(net, "poll_ms", m_netPollMs);
 
+  const auto wifi = root.value(QLatin1String("wifi")).toObject();
+  m_nmcli = str(wifi, "nmcli", m_nmcli);
+  m_apConnection = str(wifi, "ap_connection", m_apConnection);
+  m_apRobotHost = str(wifi, "ap_robot_host", m_apRobotHost);
+  m_apRetryMs = num(wifi, "retry_ms", m_apRetryMs);
+
   const auto ui = root.value(QLatin1String("ui")).toObject();
   m_theme = str(ui, "theme", m_theme);
   m_layout = str(ui, "layout", m_layout);
@@ -136,9 +142,19 @@ void AppConfig::overrideTheme(const QString& theme) {
   emit themeChanged();
 }
 
+QString AppConfig::robotHost() const {
+  return m_apActive && !m_apRobotHost.isEmpty() ? m_apRobotHost : m_robotHost;
+}
+
+void AppConfig::setApActive(bool on) {
+  if (on == m_apActive) return;
+  m_apActive = on;
+  emit robotHostChanged();
+}
+
 QString AppConfig::lichtblickUrl() const {
   QString u = m_lichtblickUrlTemplate;
-  u.replace(QLatin1String("{host}"), m_robotHost);
+  u.replace(QLatin1String("{host}"), robotHost());
   u.replace(QLatin1String("{port}"), QString::number(m_bridgePort));
   return u;
 }
@@ -151,7 +167,7 @@ QString AppConfig::videoSource() const {
 }
 
 QString AppConfig::signallerUri() const {
-  return QStringLiteral("ws://%1:%2").arg(m_robotHost).arg(m_signallerPort);
+  return QStringLiteral("ws://%1:%2").arg(robotHost()).arg(m_signallerPort);
 }
 
 int AppConfig::probePort() const {

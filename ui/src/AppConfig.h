@@ -8,21 +8,23 @@
 // UI configuration, loaded once from a JSON file (see config/rc_ui.json).
 // Search order: --config <path>, $RC_UI_CONFIG, /etc/rc/ui.json, built-in defaults.
 // The theme can be changed at runtime from the menu; the choice is persisted in
-// QSettings (it overrides the file value on the next start).
+// QSettings (it overrides the file value on the next start). The robot host changes at runtime
+// too: while the handheld is its own WiFi access point it is wifi.ap_robot_host (see WifiMode).
 class AppConfig : public QObject {
   Q_OBJECT
   Q_PROPERTY(QString socketPath READ socketPath CONSTANT)
-  Q_PROPERTY(QString robotHost READ robotHost CONSTANT)
+  Q_PROPERTY(QString robotHost READ robotHost NOTIFY robotHostChanged)
+  Q_PROPERTY(bool apActive READ apActive NOTIFY robotHostChanged)
   Q_PROPERTY(int bridgePort READ bridgePort CONSTANT)
   Q_PROPERTY(bool lichtblickEnabled READ lichtblickEnabled CONSTANT)
-  Q_PROPERTY(QString lichtblickUrl READ lichtblickUrl CONSTANT)
+  Q_PROPERTY(QString lichtblickUrl READ lichtblickUrl NOTIFY robotHostChanged)
   Q_PROPERTY(int lichtblickLoadTimeoutMs READ lichtblickLoadTimeoutMs CONSTANT)
   Q_PROPERTY(int lichtblickPingIntervalMs READ lichtblickPingIntervalMs CONSTANT)
   Q_PROPERTY(int lichtblickHangTimeoutMs READ lichtblickHangTimeoutMs CONSTANT)
   Q_PROPERTY(bool webEngineAvailable READ webEngineAvailable CONSTANT)
   Q_PROPERTY(bool webrtcAvailable READ webrtcAvailable CONSTANT)
   Q_PROPERTY(QString videoSource READ videoSource CONSTANT)
-  Q_PROPERTY(QString signallerUri READ signallerUri CONSTANT)
+  Q_PROPERTY(QString signallerUri READ signallerUri NOTIFY robotHostChanged)
   Q_PROPERTY(QString webrtcStunServer READ webrtcStunServer CONSTANT)
   Q_PROPERTY(int webrtcStallMs READ webrtcStallMs CONSTANT)
   Q_PROPERTY(int webrtcConnectTimeoutMs READ webrtcConnectTimeoutMs CONSTANT)
@@ -53,7 +55,10 @@ class AppConfig : public QObject {
   int reconnectMs() const { return m_reconnectMs; }
   int requestTimeoutMs() const { return m_requestTimeoutMs; }
 
-  QString robotHost() const { return m_robotHost; }
+  // robot.host, or wifi.ap_robot_host while the handheld runs its access point.
+  QString robotHost() const;
+  bool apActive() const { return m_apActive; }
+  void setApActive(bool on);
   int bridgePort() const { return m_bridgePort; }
   int probeIntervalMs() const { return m_probeIntervalMs; }
   int probeTimeoutMs() const { return m_probeTimeoutMs; }
@@ -74,6 +79,13 @@ class AppConfig : public QObject {
   QString zerotierNetwork() const { return m_zerotierNetwork; }
   QString robotNodeId() const { return m_robotNodeId; }
   int netPollMs() const { return m_netPollMs; }
+
+  // WiFi access point mode (WifiMode): the NetworkManager profile provisioned for it, and the
+  // robot's address on that network. An empty ap_connection hides the setting.
+  QString nmcli() const { return m_nmcli; }
+  QString apConnection() const { return m_apConnection; }
+  QString apRobotHost() const { return m_apRobotHost; }
+  int apRetryMs() const { return m_apRetryMs; }
 
   // "webrtc" (native view fed by the robot's webrtcsink), "lichtblick" or "none". The config value
   // "auto" resolves to webrtc when built with it, else lichtblick.
@@ -106,6 +118,7 @@ class AppConfig : public QObject {
 
  signals:
   void themeChanged();
+  void robotHostChanged();
 
  private:
   QString m_error;
@@ -141,6 +154,12 @@ class AppConfig : public QObject {
   QString m_zerotierNetwork;
   QString m_robotNodeId;
   int m_netPollMs = 2000;
+
+  QString m_nmcli = QStringLiteral("nmcli");
+  QString m_apConnection = QStringLiteral("rc-ap");
+  QString m_apRobotHost = QStringLiteral("10.42.0.10");
+  int m_apRetryMs = 15000;
+  bool m_apActive = false;
 
   bool m_soundEnabled = true;
   QString m_layout = QStringLiteral("B");
