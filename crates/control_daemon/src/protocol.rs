@@ -2,6 +2,7 @@
 
 use crate::params::ParamView;
 use crate::safety::ArmState;
+use crate::switches::SwitchView;
 use crate::telemetry::{Alarm, AlarmLevel, BatteryView, LinkView, StatusView};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
@@ -51,6 +52,8 @@ pub struct InputView {
     pub mode: &'static str,
     pub device: bool,
     pub turbo: bool,
+    /// mapping.toml `[[switches]]`, in configuration order
+    pub switches: Vec<SwitchView>,
 }
 
 #[derive(Debug, Clone, Serialize)]

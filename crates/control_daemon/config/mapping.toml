@@ -6,7 +6,10 @@
 #   ch3 rudder   = left stick X                         unused by the robot
 #   ch4 AUX1     = armed && deadman held                (safety state machine, never a stick)
 #   ch5 AUX2     = turbo toggle
-#   ch6-7        = spare, low
+#   ch6 AUX3     = "home" switch (X held)               robot: return home
+#   ch7 AUX4     = "set_home" switch (Y held)           robot: X+Y held 1.5 s sets home
+#   ch8 AUX5     = "mode" switch (L2 cycles)            robot: teleop / assisted / autonomous
+#   other        = 1500 (ch6-7 low when no switch drives them)
 #
 # Axis ranges are placeholders: run "Calibrate sticks" from the menu on the device (T3.3).
 # The calibration file (daemon.toml input.calibration) overrides min/center/max.
@@ -66,3 +69,45 @@ b = "BTN_SOUTH"
 x = "BTN_NORTH"
 y = "BTN_WEST"
 start = "BTN_START"
+
+# Switches: one button drives one channel (6-15) through labelled positions.
+#   kind = "cycle"      each press moves to the next position, wrapping after the last
+#   kind = "momentary"  exactly 2 positions: [released, held]
+#   initial             position at startup (index, default 0)
+#   failsafe            position forced while failsafe_when holds; presses are ignored then
+#                       and the switch resumes from it. Omit it and the switch is never forced.
+#   failsafe_when       "disarmed" (default): not armed, menu open or gamepad lost
+#                       "device_lost": only the gamepad lost
+# Presses are ignored while the menu is open. Labels show in the UI status bar; an empty
+# label shows nothing. The buttons may not be the arm, deadman, turbo or menu buttons.
+#
+# The robot fails safe on its own when the ELRS link is lost (crsf_joy_node failsafe_axes).
+
+[[switches]]
+name = "mode"
+channel = 8             # AUX5 -> robot axes[4], kvn_orchestrator command mode
+button = "BTN_TL2"      # L2
+kind = "cycle"
+positions = [
+  { label = "Teleop", us = 1000 },      # axes[4] = -1: plain teleop, no autonomy
+  { label = "Assisted", us = 1500 },    # 0: Nav2 assisted teleop
+  { label = "Auto", us = 2000 },        # +1: autonomous Nav2
+]
+failsafe = 0            # disarmed: teleop, so the rover cannot move without arm + deadman
+failsafe_when = "disarmed"
+
+[[switches]]
+name = "home"
+channel = 6             # AUX3 -> robot buttons[2]: return home (mode Assisted or Auto)
+button = "BTN_NORTH"    # X
+kind = "momentary"
+positions = [{ label = "", us = 1000 }, { label = "Home", us = 2000 }]
+failsafe = 0
+
+[[switches]]
+name = "set_home"
+channel = 7             # AUX4 -> robot buttons[3]: with AUX3, held 1.5 s, sets the home pose
+button = "BTN_WEST"     # Y
+kind = "momentary"
+positions = [{ label = "", us = 1000 }, { label = "Set home", us = 2000 }]
+failsafe = 0

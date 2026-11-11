@@ -8,7 +8,7 @@
 |---|---|
 | Left, large | Video (needs WiFi). Below it, a plot strip (needs WiFi). |
 | Right column | Four tiles that never move: **Link** (LQ, RSSI, SNR, TX power), **Robot batt** (V, %, A, mAh), **Robot** (status string), **Drive** (armed or disarmed, deadman, AUX1). The Drive tile is Acid Lime while armed, the one accent on the screen. |
-| Bottom bar | On Slam Violet. Mode (`Drive` / `Menu`), turbo state, the handheld's IP address, network/VPN state and latency. The network can be WiFi or Ethernet (`Eth`); every network feature works over either. |
+| Bottom bar | On Slam Violet. Mode (`Drive` / `Menu`), turbo state, the switch positions (one chip per switch whose position has a label: filled when selected, outlined while held at its failsafe), the handheld's IP address, network/VPN state and latency. The network can be WiFi or Ethernet (`Eth`); every network feature works over either. |
 
 Essential telemetry (right column and bottom bar) comes over ELRS and is the same in every mode. Only the video and plot areas depend on the network (WiFi or Ethernet).
 
@@ -57,12 +57,15 @@ stateDiagram-v2
 | L1 + R1 (hold 1 s) | arm | n/a |
 | R1 | deadman (AUX1 high when armed) | n/a |
 | R2 | turbo | n/a |
+| L2 | robot mode: Teleop → Assisted → Auto (armed only; Teleop while disarmed) | n/a |
+| X (hold) | return home (AUX3; robot mode Assisted or Auto) | n/a |
+| X + Y (hold 1.5 s) | set the home pose (AUX3 + AUX4) | n/a |
 | D-pad up/down | n/a | move |
 | D-pad left/right | n/a | change a value |
 | A | n/a | open folder, apply value, run action |
 | B | n/a | revert value, go back, close at root |
 
-While the menu is open the sticks are forced neutral and the robot is not driven.
+While the menu is open the sticks are forced neutral and the robot is not driven. L2, X and Y are switches defined in `mapping.toml` (`[[switches]]`, design §5.1); the buttons, labels and failsafe positions are configured there.
 
 ## Menu
 

@@ -15,7 +15,8 @@ use crate::protocol::{
     ack, AlarmEvent, ArmView, DeviceView, InputView, ModuleView, Out, OverrideView, ParamsMessage,
     Request, Snapshot, TxView,
 };
-use crate::safety::{Safety, SafetyInputs, SafetyOutput};
+use crate::safety::{ArmState, Safety, SafetyInputs, SafetyOutput};
+use crate::switches::{SwitchContext, SwitchInput, Switches};
 use crate::telemetry::{Alarm, AlarmInputs, Telemetry};
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use elrs_crsf::{decode, encode, Frame, Parser};
@@ -75,6 +76,7 @@ pub struct Engine {
     config: Config,
     mapping: Mapping,
     safety: Safety,
+    switches: Switches,
     telemetry: Telemetry,
     module: ModuleConfig,
     parser: Parser,
@@ -89,6 +91,7 @@ pub struct Engine {
     turbo_edge: EdgeDetector,
     menu_edge: EdgeDetector,
     menu_button_edges: Vec<EdgeDetector>,
+    switch_edges: Vec<EdgeDetector>,
     last_input_seq: u64,
 
     calibration: Option<CalibrationRecorder>,
@@ -130,6 +133,8 @@ impl Engine {
             telemetry: Telemetry::new(config.telemetry.clone()),
             calibration_path: config.input.calibration.clone(),
             menu_button_edges: mapping.menu_buttons.iter().map(|_| EdgeDetector::default()).collect(),
+            switch_edges: mapping.switch_buttons.iter().map(|_| EdgeDetector::default()).collect(),
+            switches: Switches::new(mapping.config.switches.clone()),
             mapping,
             module: ModuleConfig::new(),
             parser: Parser::new(),
@@ -281,6 +286,22 @@ impl Engine {
         };
         let decision = self.safety.update(now, safety_input);
 
+        let switch_inputs: Vec<SwitchInput> = self
+            .mapping
+            .switch_buttons
+            .iter()
+            .zip(&mut self.switch_edges)
+            .map(|(source, edge)| SwitchInput { presses: edge.update(source, input), held: source.pressed(input) })
+            .collect();
+        self.switches.update(
+            &switch_inputs,
+            SwitchContext {
+                armed: decision.arm_state == ArmState::Armed,
+                menu_open: decision.menu_open,
+                device_present: input.device_present,
+            },
+        );
+
         if decision.menu_open {
             for name in menu_events {
                 self.emit(Out::MenuInput(name));
@@ -333,6 +354,9 @@ impl Engine {
         channels[5] = self.mapping.aux_us(decision.turbo);
         channels[6] = self.mapping.aux_us(false);
         channels[7] = self.mapping.aux_us(false);
+        for (channel, value) in self.switches.channels() {
+            channels[channel] = value;
+        }
         channels
     }
 
@@ -510,6 +534,7 @@ impl Engine {
                 mode: if decision.menu_open { "menu" } else { "drive" },
                 device: self.device_present,
                 turbo: decision.turbo,
+                switches: self.switches.views(),
             },
             channels: self.channels,
             tx: TxView {

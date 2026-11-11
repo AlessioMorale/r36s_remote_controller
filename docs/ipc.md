@@ -50,8 +50,10 @@ configured threshold).
               "age_ms": 400, "stale": false},
   "status": {"text": "RDY", "age_ms": 300, "stale": false},
   "arm": {"state": "armed", "deadman": true, "aux1": true},
-  "input": {"mode": "drive", "device": true, "turbo": false},
-  "channels": [1500, 1500, 1500, 1500, 2000, 1000, 1500, 1500,
+  "input": {"mode": "drive", "device": true, "turbo": false,
+            "switches": [{"name": "mode", "channel": 8, "position": 1, "label": "Assisted",
+                          "value_us": 1500, "forced": false}]},
+  "channels": [1500, 1500, 1500, 1500, 2000, 1000, 1000, 1000,
                1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500],
   "tx": {"serial_open": true, "synced": true, "frame_period_us": 4000, "frames": 81234},
   "module": {"name": "ELRS TX 2400", "connected": true},
@@ -65,6 +67,7 @@ configured threshold).
 | `arm.aux1` | the AUX1 value actually sent this frame |
 | `input.mode` | `drive`, `menu` (sticks forced neutral, AUX1 low) |
 | `input.device` | `false` while the gamepad is missing |
+| `input.switches` | mapping.toml `[[switches]]` in configuration order: current `position` (index), its `label` (may be empty) and `value_us`; `forced` is `true` while the failsafe position is applied |
 | `tx.synced` | `true` while `OPENTX_SYNC` frames are being received |
 
 ### `alarm`

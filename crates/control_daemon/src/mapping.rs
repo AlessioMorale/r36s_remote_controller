@@ -3,6 +3,7 @@
 //! Pure functions only: the evdev reader fills an [`InputState`], the TX loop maps it.
 
 use crate::keycodes;
+use crate::switches::SwitchConfig;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
@@ -168,6 +169,9 @@ pub struct MappingConfig {
     /// Normalized stick deflection still counted as neutral for arming and startup
     #[serde(default = "default_neutral_tolerance")]
     pub neutral_tolerance: f32,
+    /// Multi-position switches, one button each (`switches.rs`)
+    #[serde(default)]
+    pub switches: Vec<SwitchConfig>,
 }
 
 fn default_aux_low() -> u16 {
@@ -194,6 +198,8 @@ pub struct Mapping {
     pub menu: ButtonSource,
     /// In [`MENU_BUTTONS`] order
     pub menu_buttons: Vec<(&'static str, ButtonSource)>,
+    /// In `config.switches` order
+    pub switch_buttons: Vec<ButtonSource>,
 }
 
 impl Mapping {
@@ -221,12 +227,32 @@ impl Mapping {
             .map(|(name, spec)| Ok((*name, button(spec)?)))
             .collect::<anyhow::Result<Vec<_>>>()?;
         anyhow::ensure!(config.aux_low_us < config.aux_high_us, "aux_low_us >= aux_high_us");
+        let (arm, deadman, turbo, menu) =
+            (button(&b.arm)?, button(&b.deadman)?, button(&b.turbo)?, button(&b.menu)?);
+        let mut switch_buttons = Vec::new();
+        for (i, switch) in config.switches.iter().enumerate() {
+            switch.validate()?;
+            let source = button(&switch.button)?;
+            anyhow::ensure!(
+                ![&arm, &deadman, &turbo, &menu].contains(&&source),
+                "switch {}: {} is already the arm, deadman, turbo or menu button",
+                switch.name,
+                switch.button
+            );
+            for other in &config.switches[..i] {
+                anyhow::ensure!(other.name != switch.name, "switch name {} used twice", switch.name);
+                anyhow::ensure!(other.channel != switch.channel, "channel {} used by two switches", switch.channel);
+            }
+            anyhow::ensure!(!switch_buttons.contains(&source), "switch {}: button used twice", switch.name);
+            switch_buttons.push(source);
+        }
         Ok(Self {
-            arm: button(&b.arm)?,
-            deadman: button(&b.deadman)?,
-            turbo: button(&b.turbo)?,
-            menu: button(&b.menu)?,
+            arm,
+            deadman,
+            turbo,
+            menu,
             menu_buttons,
+            switch_buttons,
             axes,
             config,
         })
@@ -480,6 +506,25 @@ mod tests {
         assert!(Mapping::new(config.clone()).is_err());
         let mut config = r36s_mapping().config;
         config.axes[0].channel = 4; // AUX1 can never come from a stick
+        assert!(Mapping::new(config).is_err());
+    }
+
+    #[test]
+    fn switches_resolve_and_reject_conflicts() {
+        let map = r36s_mapping();
+        assert_eq!(map.switch_buttons.len(), map.config.switches.len());
+        let mode = map.config.switches.iter().find(|s| s.name == "mode").expect("mode switch");
+        assert_eq!((mode.channel, mode.failsafe), (8, Some(0)));
+
+        let mut config = r36s_mapping().config;
+        config.switches[0].button = "BTN_TL".into(); // the arm button
+        assert!(Mapping::new(config).is_err());
+        let mut config = r36s_mapping().config;
+        let dup = config.switches[0].clone();
+        config.switches.push(dup);
+        assert!(Mapping::new(config).is_err());
+        let mut config = r36s_mapping().config;
+        config.switches[0].channel = 5; // turbo
         assert!(Mapping::new(config).is_err());
     }
 }

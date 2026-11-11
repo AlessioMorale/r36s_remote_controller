@@ -3,7 +3,7 @@ import RcUi
 import RcBackend 1.0
 
 // Always-on status bar, drawn natively above everything (design §3.2).
-// Left: daemon link, input mode, turbo, gamepad, active overrides (design §6).
+// Left: daemon link, input mode, turbo, switch positions, gamepad, active overrides (design §6).
 // Right: handheld battery, the handheld's IP address (WiFi or Ethernet, always shown) and the
 // network/VPN indicator (quiet severity: never red).
 // Violet fill, so every text on it is Paper (5.7:1).
@@ -58,6 +58,19 @@ Rectangle {
             fill: bar.inp.turbo ? Theme.night : "transparent"
             fg: Theme.barText
             strong: bar.inp.turbo === true
+        }
+        // mapping.toml [[switches]]: one chip per switch whose position has a label. A forced
+        // (failsafe) position is drawn outlined, a selected one filled.
+        Repeater {
+            model: Ipc.connected && bar.inp.switches ? bar.inp.switches : []
+            Chip {
+                required property var modelData
+                visible: modelData.label !== ""
+                text: modelData.label
+                fill: modelData.forced ? "transparent" : Theme.night
+                fg: Theme.barText
+                strong: !modelData.forced
+            }
         }
         Chip {
             visible: Ipc.connected && bar.inp.device === false

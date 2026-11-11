@@ -75,7 +75,9 @@ colcon test --packages-select elrs_joy_crsf_protocol elrs_joy_crsf_node
 
 Control travels only over ELRS. The daemon starts disarmed and silent until the sticks are
 neutral; AUX1 (the robot's teleop enable) is high only while armed (L1+R1 held for 1 s, sticks
-neutral), R1 held, and the menu closed. No IPC request can arm or touch AUX1: the UI socket
+neutral), R1 held, and the menu closed. The robot mode switch (L2) and the home buttons fall
+back to their failsafe positions (Teleop, released) whenever the handheld is not armed, the
+menu is open or the gamepad is lost. No IPC request can arm or touch AUX1: the UI socket
 can only change module parameters, set bounded axis overrides, and run calibration. A crash of
 the UI, a stalled UI client or WiFi loss never changes the TX loop.
 

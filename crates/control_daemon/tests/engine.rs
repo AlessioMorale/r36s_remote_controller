@@ -17,6 +17,8 @@ const ABS_RY: u16 = 0x04;
 const BTN_TL: u16 = 0x136;
 const BTN_TR: u16 = 0x137;
 const BTN_TR2: u16 = 0x139;
+const BTN_TL2: u16 = 0x138;
+const BTN_NORTH: u16 = 0x133;
 const BTN_SELECT: u16 = 0x13a;
 const BTN_EAST: u16 = 0x131;
 
@@ -171,6 +173,66 @@ fn channel_contract() {
     rig.run_ms(20);
     assert_eq!(rig.last_rc()[4], 1000);
     assert_eq!(&rig.last_rc()[6..8], &[1000, 1000]);
+}
+
+#[test]
+fn switches_cycle_while_armed_and_fail_safe_otherwise() {
+    let mut rig = Rig::new();
+    rig.run_ms(100);
+    assert_eq!(rig.last_rc()[8], 1000, "mode switch starts at its failsafe (Teleop)");
+
+    // Disarmed: L2 and X are ignored
+    rig.press(BTN_TL2, true);
+    rig.press(BTN_TL2, false);
+    rig.press(BTN_NORTH, true);
+    rig.run_ms(20);
+    assert_eq!((rig.last_rc()[8], rig.last_rc()[6]), (1000, 1000));
+    rig.press(BTN_NORTH, false);
+
+    rig.arm();
+    for expected in [1500, 2000, 1000, 1500] {
+        rig.press(BTN_TL2, true);
+        rig.press(BTN_TL2, false);
+        rig.run_ms(20);
+        assert_eq!(rig.last_rc()[8], expected);
+    }
+    rig.press(BTN_NORTH, true);
+    rig.run_ms(20);
+    assert_eq!(rig.last_rc()[6], 2000, "X held: AUX3 high");
+    rig.press(BTN_NORTH, false);
+    rig.run_ms(20);
+    assert_eq!(rig.last_rc()[6], 1000);
+
+    // The snapshot names the position
+    let snapshot = rig
+        .outputs
+        .try_iter()
+        .filter_map(|o| match o {
+            Out::Telemetry(s) => Some(serde_json::to_value(&*s).unwrap()),
+            _ => None,
+        })
+        .last()
+        .unwrap();
+    let mode = &snapshot["input"]["switches"][0];
+    assert_eq!((mode["name"].as_str(), mode["label"].as_str()), (Some("mode"), Some("Assisted")));
+    assert_eq!(mode["forced"], false);
+
+    // Menu open, then disarm: back to Teleop, and re-arming starts from Teleop
+    rig.press(BTN_SELECT, true);
+    rig.press(BTN_SELECT, false);
+    rig.run_ms(20);
+    assert_eq!(rig.last_rc()[8], 1000, "menu open forces the failsafe");
+    rig.press(BTN_SELECT, true);
+    rig.press(BTN_SELECT, false);
+    rig.run_ms(20);
+    assert_eq!(rig.last_rc()[8], 1000, "menu closed: resumes from the failsafe");
+    rig.press(BTN_TL2, true);
+    rig.press(BTN_TL2, false);
+    rig.run_ms(20);
+    assert_eq!(rig.last_rc()[8], 1500);
+    rig.input.device_present = false;
+    rig.run_ms(20);
+    assert_eq!(rig.last_rc()[8], 1000, "gamepad lost forces the failsafe");
 }
 
 #[test]

@@ -12,4 +12,5 @@ pub mod params;
 pub mod protocol;
 pub mod runtime;
 pub mod safety;
+pub mod switches;
 pub mod telemetry;

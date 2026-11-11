@@ -424,9 +424,13 @@ The handset must match the robot's existing configuration in `teleop.yaml` (AETR
 | 3 | Rudder | unused | Left stick X |
 | 4 | AUX1 | `buttons[0]` = teleop enable | Arm latch && deadman held (§6) |
 | 5 | AUX2 | `buttons[1]` = turbo (per yaml header) | Toggle (e.g. R2) |
-| 6–7 | AUX3–4 | spare | n/a |
+| 6 | AUX3 | `buttons[2]` = return home (kvn_orchestrator) | Switch `home`: X held (momentary) |
+| 7 | AUX4 | `buttons[3]`: with AUX3 held 1.5 s, sets the home pose | Switch `set_home`: Y held (momentary) |
+| 8 | AUX5 | `axes[4]` = command mode: −1 teleop, 0 assisted, +1 autonomous | Switch `mode`: L2 cycles Teleop → Assisted → Auto |
 
 The robot config is consistent with this table: `enable_button: 0` (AUX1) and `enable_turbo_button: 1` (AUX2) in `teleop.yaml` (plan T0.1). The turbo toggle is AUX2, a latching state of the handset, high = turbo; it is reset to normal on disarm.
+
+Channels 6–15 can be driven by **switches** (`[[switches]]` in `mapping.toml`): one button per switch, either `cycle` (each press moves to the next labelled position, wrapping) or `momentary` (held / released). Each switch can have a failsafe position, which is sent while the handheld is not armed, the menu is open or the gamepad is lost (`failsafe_when = "disarmed"`), or only while the gamepad is lost (`"device_lost"`). While it applies, presses are ignored, and the switch resumes from the failsafe position afterwards. The `mode` switch fails safe to Teleop, so a disarmed handheld can never put the robot in assisted or autonomous mode, where the sticks or Nav2 would move it without AUX1. Losing the ELRS link is handled on the robot (`crsf_joy_node` `failsafe_axes`).
 
 ### 5.2 ELRS Telemetry Budget
 

@@ -87,6 +87,7 @@ class State:
         if sc == "lq_degraded":
             link.update(lq=31, rssi_dbm=-101, snr_db=-2)
         menu = sc == "menu"
+        forced = menu or lost  # disarmed: the switches sit at their failsafe positions
         return {
             "type": "telemetry", "seq": self.seq,
             "link": link,
@@ -95,8 +96,16 @@ class State:
             "status": {"text": "RDY", "age_ms": 2800 if lost else 300, "stale": lost},
             "arm": {"state": "disarmed" if (menu or lost) else "armed", "deadman": not (menu or lost),
                     "aux1": not (menu or lost)},
-            "input": {"mode": "menu" if menu else "drive", "device": True, "turbo": False},
-            "channels": [1500] * 4 + [1000 if (menu or lost) else 2000, 1000] + [1500] * 10,
+            "input": {"mode": "menu" if menu else "drive", "device": True, "turbo": False,
+                      "switches": [
+                          {"name": "mode", "channel": 8, "position": 0 if forced else 1,
+                           "label": "Teleop" if forced else "Assisted",
+                           "value_us": 1000 if forced else 1500, "forced": forced},
+                          {"name": "home", "channel": 6, "position": 0, "label": "",
+                           "value_us": 1000, "forced": forced},
+                      ]},
+            "channels": [1500] * 4 + [1000 if forced else 2000, 1000, 1000, 1000,
+                                      1000 if forced else 1500] + [1500] * 7,
             "tx": {"serial_open": True, "synced": not lost, "frame_period_us": 4000, "frames": 81234 + self.seq * 25},
             "module": {"name": "ELRS TX 2400", "connected": not lost},
             "overrides": [],
