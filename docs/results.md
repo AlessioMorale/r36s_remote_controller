@@ -7,7 +7,9 @@ needs something this work did not have (the device, a TX module, the robot, or a
 Environment of the checks below: macOS 26 on Apple Silicon (host), Docker on Colima with an
 aarch64 Ubuntu 24.04 / ROS 2 Jazzy container (Linux, uinput available), Qt 6.11 on the host.
 The daemon and the UI also run on the real R36S (Armbian noble), see "Handheld deployment"
-below. Nothing has been run on a real TX module or on the robot.
+below. The full system has since been tested with the robot (ELRS control end to end, with the
+real TX module); those results are summarised in the plan's status section and not yet recorded
+here per task.
 
 Summary of what the automated suites cover today:
 

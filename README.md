@@ -83,10 +83,14 @@ the UI, a stalled UI client or WiFi loss never changes the TX loop.
 
 ## Status
 
-**Partly works.** The daemon, IPC and native UI are verified on a desktop with mock data. The
-hardware bring-up (TX module on the internal UART, image on the R36S, WiFi video on device) is
-still open. Per-task status and the open items are in [docs/results.md](docs/results.md).
+**Works with the robot over ELRS.** The full system has been tested with the robot: the R36S
+runs the provisioned Armbian image, the TX module is on the internal UART, and the handheld drives
+the robot over ELRS with telemetry and module configuration. Video through the Foxglove bridge
+reaches the handheld but lags too much for teleoperation, so WebRTC video on the real link is next.
+Still open: the WiFi access point and ZeroTier on the device, the alarm tone, and the acceptance
+tests. Per-task status is in [plan.md](plan.md#status-2026-11-11), evidence in
+[docs/results.md](docs/results.md).
 
 ## License
 
-Not chosen yet. `deps/elrs_joy` carries its own license.
+MIT, see [LICENSE](LICENSE). `deps/elrs_joy` carries its own license.
