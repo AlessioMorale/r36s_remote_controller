@@ -36,8 +36,10 @@ QtObject {
     readonly property color text:        dark ? paper : night
     readonly property color textDim:     dark ? ultraviolet : violet
     readonly property color textMuted:   dark ? ultraviolet : violet
-    readonly property color onBar:       paper       // text on the Violet status bar
-    readonly property color onFocus:     paper       // text on a Violet focused row
+    // Not "onBar"/"onFocus": QML reads on<Capital> names as signal handlers, so Theme.onBar
+    // was undefined and the text fell back to black.
+    readonly property color barText:     paper       // text on the Violet status bar
+    readonly property color focusText:   paper       // text on a Violet focused row
 
     // States
     readonly property color okFill:      tile

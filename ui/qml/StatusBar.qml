@@ -16,7 +16,7 @@ Rectangle {
 
     component Chip: Rectangle {
         property alias text: label.text
-        property color fg: Theme.onBar
+        property color fg: Theme.barText
         property color fill: "transparent"
         property bool strong: false
         height: bar.height - 8
@@ -56,7 +56,7 @@ Rectangle {
             visible: Ipc.connected && Fmt.has(bar.inp.turbo)
             text: "Turbo " + (bar.inp.turbo ? "on" : "off")
             fill: bar.inp.turbo ? Theme.night : "transparent"
-            fg: Theme.onBar
+            fg: Theme.barText
             strong: bar.inp.turbo === true
         }
         Chip {
@@ -79,7 +79,7 @@ Rectangle {
             visible: Host.percent >= 0
             anchors.verticalCenter: parent.verticalCenter
             text: "R36S " + Host.percent + "%" + (Host.charging ? " charging" : Host.percent <= 15 ? " low" : "")
-            color: Theme.onBar
+            color: Theme.barText
             font.family: Theme.mono
             font.pixelSize: Theme.fsBar - 1
             font.weight: Host.percent <= 15 ? Font.DemiBold : Font.Normal
@@ -88,7 +88,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: Net.address !== "" ? Net.address : Net.link === "down" ? "no IP" : ""
             visible: text !== ""
-            color: Theme.onBar
+            color: Theme.barText
             font.family: Theme.mono
             font.pixelSize: Theme.fsBar - 1
         }
@@ -104,7 +104,7 @@ Rectangle {
             }
             Text {
                 text: Net.summary
-                color: Theme.onBar
+                color: Theme.barText
                 font.family: Theme.mono
                 font.pixelSize: Theme.fsBar - 1
                 font.weight: Net.degraded ? Font.Normal : Font.DemiBold

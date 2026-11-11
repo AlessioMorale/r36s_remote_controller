@@ -319,7 +319,7 @@ Rectangle {
                 anchors { left: parent.left; leftMargin: rowItem.isSection ? 4 : 12; verticalCenter: parent.verticalCenter }
                 width: parent.width * (rowItem.isSection ? 0.95 : 0.5)
                 text: modelData.label
-                color: rowItem.isSection ? Theme.textDim : rowItem.focused ? Theme.onFocus : Theme.text
+                color: rowItem.isSection ? Theme.textDim : rowItem.focused ? Theme.focusText : Theme.text
                 font.family: rowItem.isSection ? Theme.display : Theme.font
                 font.pixelSize: rowItem.isSection ? 14 : Theme.fsMed
                 font.weight: rowItem.focused ? Font.DemiBold : Font.Normal
@@ -334,7 +334,7 @@ Rectangle {
                     const v = modelData.value === undefined ? "" : String(modelData.value)
                     return rowItem.focused && rowItem.editable ? "‹ " + v + " ›" : v
                 }
-                color: rowItem.focused ? Theme.onFocus : modelData.pending ? Theme.accent : modelData.kind === "info" ? Theme.textDim : Theme.text
+                color: rowItem.focused ? Theme.focusText : modelData.pending ? Theme.accent : modelData.kind === "info" ? Theme.textDim : Theme.text
                 font.family: Theme.font
                 font.pixelSize: Theme.fsMed
                 font.weight: rowItem.focused || modelData.pending === true ? Font.DemiBold : Font.Normal
