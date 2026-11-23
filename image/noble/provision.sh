@@ -10,9 +10,11 @@
 #
 # Stages (each skipped when already done):
 #   resize    grow the root partition to fill the SD card (online, no reboot)
-#   packages  Qt 6 runtime, GStreamer plugins (v4l2 decode, libav, nice), plus fonts
+#   packages  Qt 6 runtime (with WebEngine for Lichtblick), GStreamer plugins (v4l2 decode, libav,
+#             nice), plus fonts. Runs again whenever the package list changes.
 #   desktop   no display manager: the UI owns the display on eglfs
-#   files     rc user, binaries, gst-plugins-rs, config, systemd units, udev rule
+#   files     rc user, binaries, gst-plugins-rs, the Lichtblick bundle (video and map pages), config,
+#             systemd units, udev rule
 #   uart      free UART2 for the ELRS TX module: no kernel console, no getty (needs reboot)
 #   wifi      access point mode for the USB WiFi dongle (RTL8822BU, 88x2bu driver): driver
 #             options, regulatory country, the NetworkManager AP profile, and the polkit rule that
@@ -50,6 +52,7 @@ PACKAGES=(
   libqt6quick6 libqt6qml6 libqt6network6 libqt6multimedia6 libqt6shadertools6 qt6-qpa-plugins
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-shapes qml6-module-qtquick-layouts
   qml6-module-qtquick-templates qml6-module-qtqml qml6-module-qtqml-workerscript qml6-module-qtmultimedia
+  qml6-module-qtwebengine
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
   gstreamer1.0-nice gstreamer1.0-alsa gstreamer1.0-tools libgles2 fonts-dejavu-core evtest
   dnsmasq-base iw
@@ -114,6 +117,19 @@ stage_files() {
   install -m 0644 "$dist"/gst-rs/lib/gstreamer-1.0/*.so "$base/gst-rs/lib/gstreamer-1.0/"
   install -m 0644 "$dist"/systemd/* "$base/systemd/"
   install -m 0755 "$dist/provision.sh" "$base/provision.sh"
+
+  # Lichtblick (the UI's video+plots and map pages): replaced as a whole, so no stale files stay.
+  # A dist built with RC_LICHTBLICK=0 has none: the bundle already here is kept.
+  if [ -f "$dist/lichtblick/index.html" ]; then
+    rm -rf "$base/lichtblick.new"
+    cp -R "$dist/lichtblick" "$base/lichtblick.new"
+    chown -R root:root "$base/lichtblick.new"
+    chmod -R u=rwX,go=rX "$base/lichtblick.new"
+    rm -rf "$base/lichtblick"
+    mv "$base/lichtblick.new" "$base/lichtblick"
+  else
+    echo "no Lichtblick bundle in $dist: keeping $base/lichtblick"
+  fi
 
   # Older passes of this script installed to other places: remove those copies.
   rm -f /usr/local/bin/control_daemon /usr/local/bin/ctl /usr/local/bin/rc_ui
@@ -267,6 +283,10 @@ stage_verify() {
   check "no console on ttyS2 in /proc/cmdline" bash -c '! grep -q "console=ttyS2" /proc/cmdline'
   check "serial-getty@ttyS2 masked" bash -c '[ "$(systemctl is-enabled serial-getty@ttyS2.service)" = masked ]'
   check "/dev/elrs_tx -> ttyS2" bash -c '[ "$(readlink -f /dev/elrs_tx)" = /dev/ttyS2 ]'
+  check "Lichtblick video page (index.html)" grep -q '"Image!video01"' "$base/lichtblick/index.html"
+  check "Lichtblick map page (map.html)" grep -q '"3D!map01"' "$base/lichtblick/map.html"
+  check "Lichtblick pages clear saved layouts" grep -q lichtblick-layouts "$base/lichtblick/map.html"
+  check "QtWebEngine QML module" dpkg -s qml6-module-qtwebengine
   check "webrtcsrc plugin loads" env GST_PLUGIN_PATH="$base/gst-rs/lib/gstreamer-1.0" gst-inspect-1.0 webrtcsrc
   check "H.264 decoder (v4l2slh264dec)" gst-inspect-1.0 v4l2slh264dec
   check "software H.264 decoder (avdec_h264)" gst-inspect-1.0 avdec_h264
@@ -282,16 +302,20 @@ stage_verify() {
 
 if [ "$verify_only" = 1 ]; then stage_verify; exit $?; fi
 
-run_stage() { # name function
-  # files and wifi always run: they are cheap and apply new binaries, units, config and settings
-  if [ "$1" != files ] && [ "$1" != wifi ] && [ -e "$state/$1.done" ]; then echo "== $1: done earlier"; return; fi
+run_stage() { # name function [stamp]
+  # files and wifi always run: they are cheap and apply new binaries, units, config and settings.
+  # A stage with a stamp (packages: the package list) runs again when the stamp changes.
+  local stamp=${3:-}
+  if [ "$1" != files ] && [ "$1" != wifi ] && [ -e "$state/$1.done" ] && [ "$(cat "$state/$1.done")" = "$stamp" ]; then
+    echo "== $1: done earlier"; return
+  fi
   "$2"
   # uart is "done" only once the reboot happened; the others are done now
-  if [ "$1" != uart ] || [ "$need_reboot" = 0 ]; then touch "$state/$1.done"; fi
+  if [ "$1" != uart ] || [ "$need_reboot" = 0 ]; then printf '%s' "$stamp" > "$state/$1.done"; fi
 }
 
 run_stage resize   stage_resize
-run_stage packages stage_packages
+run_stage packages stage_packages "${PACKAGES[*]}"
 run_stage desktop  stage_desktop
 run_stage files    stage_files
 run_stage uart     stage_uart

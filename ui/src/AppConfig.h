@@ -8,7 +8,8 @@
 // UI configuration, loaded once from a JSON file (see config/rc_ui.json).
 // Search order: --config <path>, $RC_UI_CONFIG, /etc/rc/ui.json, built-in defaults.
 // The theme can be changed at runtime from the menu; the choice is persisted in
-// QSettings (it overrides the file value on the next start). The robot host changes at runtime
+// QSettings (it overrides the file value on the next start). So is the view shown in the
+// network area (video or map, also from the menu). The robot host changes at runtime
 // too: while the handheld is its own WiFi access point it is wifi.ap_robot_host (see WifiMode).
 class AppConfig : public QObject {
   Q_OBJECT
@@ -17,7 +18,13 @@ class AppConfig : public QObject {
   Q_PROPERTY(bool apActive READ apActive NOTIFY robotHostChanged)
   Q_PROPERTY(int bridgePort READ bridgePort CONSTANT)
   Q_PROPERTY(bool lichtblickEnabled READ lichtblickEnabled CONSTANT)
-  Q_PROPERTY(QString lichtblickUrl READ lichtblickUrl NOTIFY robotHostChanged)
+  Q_PROPERTY(QString lichtblickUrl READ lichtblickUrl NOTIFY lichtblickUrlChanged)
+  Q_PROPERTY(bool mapAvailable READ mapAvailable CONSTANT)
+  Q_PROPERTY(QString view READ view WRITE setView NOTIFY viewChanged)
+  Q_PROPERTY(QStringList views READ views CONSTANT)
+  Q_PROPERTY(QString viewKey READ viewKey CONSTANT)
+  Q_PROPERTY(QString mapModeKey READ mapModeKey CONSTANT)
+  Q_PROPERTY(QString mapResetKey READ mapResetKey CONSTANT)
   Q_PROPERTY(int lichtblickLoadTimeoutMs READ lichtblickLoadTimeoutMs CONSTANT)
   Q_PROPERTY(int lichtblickPingIntervalMs READ lichtblickPingIntervalMs CONSTANT)
   Q_PROPERTY(int lichtblickHangTimeoutMs READ lichtblickHangTimeoutMs CONSTANT)
@@ -30,6 +37,7 @@ class AppConfig : public QObject {
   Q_PROPERTY(int webrtcConnectTimeoutMs READ webrtcConnectTimeoutMs CONSTANT)
   Q_PROPERTY(bool soundAvailable READ soundAvailable CONSTANT)
   Q_PROPERTY(bool soundEnabled READ soundEnabled CONSTANT)
+  Q_PROPERTY(QString audioSink READ audioSink CONSTANT)
   Q_PROPERTY(QString layout READ layout CONSTANT)
   Q_PROPERTY(bool fullscreen READ fullscreen CONSTANT)
   Q_PROPERTY(int staleUiMs READ staleUiMs CONSTANT)
@@ -64,7 +72,24 @@ class AppConfig : public QObject {
   int probeTimeoutMs() const { return m_probeTimeoutMs; }
 
   bool lichtblickEnabled() const { return m_lichtblickEnabled; }
-  QString lichtblickUrl() const;  // template with {host} / {port} expanded
+  // The page for the current view (lichtblick.url, or lichtblick.map_url in the map view), with
+  // {host} / {port} expanded.
+  QString lichtblickUrl() const;
+  // The map is a second Lichtblick page (map.html), so it needs WebEngine and Lichtblick on,
+  // whatever video.source is.
+  bool mapAvailable() const;
+  // What the network area shows, one of views(): "video", and "map" when it is available.
+  // Persisted (menu choice or the view key); an unavailable view falls back to "video".
+  QString view() const;
+  QStringList views() const;
+  // Buttons (drive_input names) that act on the view while driving (drive_keys): cycle the view,
+  // switch the map's D-pad between pan and zoom, reset the map. "" disables one.
+  QString viewKey() const { return m_viewKey; }
+  QString mapModeKey() const { return m_mapModeKey; }
+  QString mapResetKey() const { return m_mapResetKey; }
+  void setView(const QString& view);       // persisted (menu choice)
+  void overrideView(const QString& view);  // this run only (--view)
+  void restorePersistedView();
   QString chromiumFlags() const { return m_chromiumFlags; }
   int lichtblickLoadTimeoutMs() const { return m_lbLoadTimeoutMs; }
   int lichtblickPingIntervalMs() const { return m_lbPingIntervalMs; }
@@ -102,6 +127,11 @@ class AppConfig : public QObject {
   bool soundAvailable() const;
   bool soundEnabled() const { return m_soundEnabled && soundAvailable(); }
   void setSoundEnabled(bool on) { m_soundEnabled = on; }
+  // ui.audio_sink: the GStreamer sink for the alarm tone, e.g. "alsasink device=hw:0".
+  QString audioSink() const { return m_audioSink; }
+  // ui.volume_keys_device: name substring of the side volume buttons' input device; "" = the first
+  // device with KEY_VOLUMEUP.
+  QString volumeKeysDevice() const { return m_volumeKeysDevice; }
   QString layout() const { return m_layout; }
   bool fullscreen() const { return m_fullscreen; }
   void setFullscreen(bool on) { m_fullscreen = on; }
@@ -119,6 +149,8 @@ class AppConfig : public QObject {
  signals:
   void themeChanged();
   void robotHostChanged();
+  void lichtblickUrlChanged();
+  void viewChanged();
 
  private:
   QString m_error;
@@ -142,6 +174,7 @@ class AppConfig : public QObject {
   bool m_lichtblickEnabled = true;
   QString m_lichtblickUrlTemplate = QStringLiteral(
       "file:///opt/kvn_remote_control/lichtblick/index.html?ds=foxglove-websocket&ds.url=ws%3A%2F%2F{host}%3A{port}&openIn=web");
+  QString m_lichtblickMapUrlTemplate;  // empty: lichtblick.url with index.html -> map.html
   QString m_chromiumFlags;
   int m_lbLoadTimeoutMs = 30000;
   int m_lbPingIntervalMs = 3000;
@@ -162,10 +195,16 @@ class AppConfig : public QObject {
   bool m_apActive = false;
 
   bool m_soundEnabled = true;
+  QString m_audioSink = QStringLiteral("alsasink");
+  QString m_volumeKeysDevice;
   QString m_layout = QStringLiteral("B");
   bool m_fullscreen = true;
   int m_staleUiMs = 1000;
   int m_daemonLostMs = 1500;
   QString m_fontFamily;
   QString m_theme = QStringLiteral("dark");
+  QString m_view = QStringLiteral("video");
+  QString m_viewKey = QStringLiteral("fn");
+  QString m_mapModeKey = QStringLiteral("start");
+  QString m_mapResetKey = QStringLiteral("b");
 };

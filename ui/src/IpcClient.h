@@ -51,6 +51,8 @@ class IpcClient : public QObject {
   void alarmReceived(const QJsonObject& msg);
   void paramsReceived(const QJsonObject& msg);
   void menuInput(const QString& button);
+  // A button with no driving role, pressed or released while driving (docs/ipc.md drive_input)
+  void driveInput(const QString& button, bool pressed);
   void ackReceived(int id, bool ok, const QString& error, const QString& requestType);
 
  private:

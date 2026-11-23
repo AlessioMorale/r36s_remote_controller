@@ -75,6 +75,7 @@ void AppConfig::loadFromJson(const QJsonObject& root) {
   const auto lb = root.value(QLatin1String("lichtblick")).toObject();
   m_lichtblickEnabled = flag(lb, "enabled", m_lichtblickEnabled);
   m_lichtblickUrlTemplate = str(lb, "url", m_lichtblickUrlTemplate);
+  m_lichtblickMapUrlTemplate = str(lb, "map_url", m_lichtblickMapUrlTemplate);
   m_chromiumFlags = str(lb, "chromium_flags", m_chromiumFlags);
   m_lbLoadTimeoutMs = num(lb, "load_timeout_ms", m_lbLoadTimeoutMs);
   m_lbPingIntervalMs = num(lb, "ping_interval_ms", m_lbPingIntervalMs);
@@ -111,9 +112,17 @@ void AppConfig::loadFromJson(const QJsonObject& root) {
 
   const auto ui = root.value(QLatin1String("ui")).toObject();
   m_theme = str(ui, "theme", m_theme);
+  m_view = str(ui, "view", m_view);
+
+  const auto keys = root.value(QLatin1String("drive_keys")).toObject();
+  m_viewKey = str(keys, "view", m_viewKey);
+  m_mapModeKey = str(keys, "map_mode", m_mapModeKey);
+  m_mapResetKey = str(keys, "map_reset", m_mapResetKey);
   m_layout = str(ui, "layout", m_layout);
   m_fullscreen = flag(ui, "fullscreen", m_fullscreen);
   m_soundEnabled = flag(ui, "sound", m_soundEnabled);
+  m_audioSink = str(ui, "audio_sink", m_audioSink);
+  m_volumeKeysDevice = str(ui, "volume_keys_device", m_volumeKeysDevice);
   m_staleUiMs = num(ui, "stale_ui_ms", m_staleUiMs);
   m_daemonLostMs = num(ui, "daemon_lost_ms", m_daemonLostMs);
   m_fontFamily = str(ui, "font_family", m_fontFamily);
@@ -126,6 +135,40 @@ void AppConfig::restorePersistedTheme() {
     m_theme = t;
     emit themeChanged();
   }
+}
+
+void AppConfig::restorePersistedView() {
+  const QString v = QSettings().value(QStringLiteral("ui/view")).toString();
+  if (views().contains(v) && v != m_view) {
+    m_view = v;
+    emit viewChanged();
+    emit lichtblickUrlChanged();
+  }
+}
+
+bool AppConfig::mapAvailable() const { return webEngineAvailable() && m_lichtblickEnabled; }
+
+QStringList AppConfig::views() const {
+  QStringList v{QStringLiteral("video")};
+  if (mapAvailable()) v << QStringLiteral("map");
+  return v;
+}
+
+QString AppConfig::view() const { return views().contains(m_view) ? m_view : QStringLiteral("video"); }
+
+void AppConfig::setView(const QString& view) {
+  if (!views().contains(view)) return;
+  if (view == m_view) return;
+  QSettings().setValue(QStringLiteral("ui/view"), view);
+  overrideView(view);
+}
+
+void AppConfig::overrideView(const QString& view) {
+  if (!views().contains(view)) return;
+  if (view == m_view) return;
+  m_view = view;
+  emit viewChanged();
+  emit lichtblickUrlChanged();
 }
 
 void AppConfig::setTheme(const QString& theme) {
@@ -150,10 +193,17 @@ void AppConfig::setApActive(bool on) {
   if (on == m_apActive) return;
   m_apActive = on;
   emit robotHostChanged();
+  emit lichtblickUrlChanged();
 }
 
 QString AppConfig::lichtblickUrl() const {
   QString u = m_lichtblickUrlTemplate;
+  if (view() == QLatin1String("map")) {
+    if (!m_lichtblickMapUrlTemplate.isEmpty())
+      u = m_lichtblickMapUrlTemplate;
+    else
+      u.replace(QLatin1String("/index.html"), QLatin1String("/map.html"));
+  }
   u.replace(QLatin1String("{host}"), robotHost());
   u.replace(QLatin1String("{port}"), QString::number(m_bridgePort));
   return u;
@@ -171,7 +221,9 @@ QString AppConfig::signallerUri() const {
 }
 
 int AppConfig::probePort() const {
-  return videoSource() == QLatin1String("webrtc") ? m_signallerPort : m_bridgePort;
+  // The map is always Lichtblick, so it needs the bridge even when the video is WebRTC.
+  return videoSource() == QLatin1String("webrtc") && view() == QLatin1String("video") ? m_signallerPort
+                                                                                       : m_bridgePort;
 }
 
 bool AppConfig::webrtcAvailable() const { return RC_UI_HAS_WEBRTC; }

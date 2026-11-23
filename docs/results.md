@@ -91,7 +91,9 @@ against a fake `nmcli`, and the menu was checked in offscreen screenshots. **Pen
 robot joining it at 10.42.0.10, and video over it.
 ### T1.5 Lichtblick on device: Partly
 `lichtblick/build.sh` (pinned v1.29.1) and `layout.json` are written; neither was run or
-loaded in Lichtblick. The handheld image has no Qt WebEngine, so the native WebRTC view is
+loaded in Lichtblick. (Update: `image/noble/build.sh` now builds the bundle and deploy installs it
+with the video and map pages; both pages were loaded in QtWebEngine with the real bundle, see
+docs/ui.md, Map.) The handheld image has no Qt WebEngine, so the native WebRTC view is
 used for video there. The UI hosts a `WebEngineView` with a watchdog; it was exercised only
 with a local stand-in page on macOS. **Pending**: all device measurements (GPU, H.264 fps, RAM).
 
@@ -283,7 +285,7 @@ Problems found and fixed on the way:
 Not verified:
 
 * The picture on the screen: I cannot see the display, so the user has to confirm it (no UI screenshot from the device yet).
-* Alarm tone: `rc` has no PulseAudio session (`pa_context_connect() failed`, "No audio device detected"), so the loud alarm may be silent.
+* Alarm tone: `rc` has no PulseAudio session (`pa_context_connect() failed`, "No audio device detected"), so the loud alarm may be silent. Since then the tone plays through GStreamer `alsasink` instead of Qt Multimedia (docs/ui.md, Alarm tone); not yet heard on the device.
 * H.264 decode through the Hantro decoder with a real WebRTC stream, and the CPU cost of either decoder.
 * ELRS module on UART2 (CRSF at 921600 baud, T1.3 reboot test), the WiFi/VPN path (no WLAN or ZeroTier installed).
 * A second run from a fresh image; the passes so far reused one device.

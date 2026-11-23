@@ -38,6 +38,11 @@
     "ap_robot_host": "10.42.0.10",
     "retry_ms": 15000
   },
+  "drive_keys": {
+    "view": "fn",
+    "map_mode": "start",
+    "map_reset": "b"
+  },
   "ui": {
     "theme": "dark",
     "layout": "B",

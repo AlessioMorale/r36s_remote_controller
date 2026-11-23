@@ -21,6 +21,8 @@ const BTN_TL2: u16 = 0x138;
 const BTN_NORTH: u16 = 0x133;
 const BTN_SELECT: u16 = 0x13a;
 const BTN_EAST: u16 = 0x131;
+const BTN_DPAD_UP: u16 = 0x220;
+const BTN_START: u16 = 0x13b;
 
 fn mapping() -> Mapping {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/config/mapping.toml")).unwrap();
@@ -261,6 +263,57 @@ fn menu_forces_neutral_and_aux1_low() {
         .collect();
     assert_eq!(menu_inputs.len(), 1);
     assert_eq!(rig.last_rc()[..5], [1500, 1500, 1500, 1500, 1000]);
+}
+
+#[test]
+fn drive_input_forwards_free_buttons_while_driving() {
+    let mut rig = Rig::new();
+    rig.run_ms(20);
+    let drive_inputs = |rig: &mut Rig| -> Vec<(&'static str, bool)> {
+        rig.outputs
+            .try_iter()
+            .filter_map(|o| match o {
+                Out::DriveInput { button, pressed } => Some((button, pressed)),
+                Out::MenuInput(_) => panic!("menu_input while driving"),
+                _ => None,
+            })
+            .collect()
+    };
+    let _ = drive_inputs(&mut rig);
+
+    // Held D-pad: the press, then the release when it is let go
+    rig.press(BTN_DPAD_UP, true);
+    rig.run_ms(100);
+    assert_eq!(drive_inputs(&mut rig), [("up", true)]);
+    rig.press(BTN_DPAD_UP, false);
+    rig.run_ms(20);
+    assert_eq!(drive_inputs(&mut rig), [("up", false)]);
+
+    // A tap shorter than a TX period is still a press and a release
+    rig.press(BTN_EAST, true);
+    rig.press(BTN_EAST, false);
+    rig.run_ms(20);
+    assert_eq!(drive_inputs(&mut rig), [("a", true), ("a", false)]);
+
+    // X is the "home" switch: not forwarded. Start (after X and Y in the button list) is.
+    rig.press(BTN_NORTH, true);
+    rig.press(BTN_NORTH, false);
+    rig.run_ms(20);
+    assert_eq!(drive_inputs(&mut rig), []);
+    rig.press(BTN_START, true);
+    rig.press(BTN_START, false);
+    rig.run_ms(20);
+    assert_eq!(drive_inputs(&mut rig), [("start", true), ("start", false)]);
+
+    // Held when the menu opens: released, and from then on it is menu_input only
+    rig.press(BTN_DPAD_UP, true);
+    rig.run_ms(20);
+    assert_eq!(drive_inputs(&mut rig), [("up", true)]);
+    rig.press(BTN_SELECT, true);
+    rig.press(BTN_SELECT, false);
+    rig.run_ms(20);
+    let out: Vec<_> = rig.outputs.try_iter().filter(|o| matches!(o, Out::DriveInput { .. })).collect();
+    assert!(matches!(out[..], [Out::DriveInput { button: "up", pressed: false }]), "{out:?}");
 }
 
 #[test]

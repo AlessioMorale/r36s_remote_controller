@@ -52,7 +52,7 @@ configured threshold).
   "arm": {"state": "armed", "deadman": true, "aux1": true},
   "input": {"mode": "drive", "device": true, "turbo": false,
             "switches": [{"name": "mode", "channel": 8, "position": 1, "label": "Assisted",
-                          "value_us": 1500, "forced": false}]},
+                          "value_us": 1500, "forced": false, "kind": "cycle"}]},
   "channels": [1500, 1500, 1500, 1500, 2000, 1000, 1000, 1000,
                1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500],
   "tx": {"serial_open": true, "synced": true, "frame_period_us": 4000, "frames": 81234},
@@ -67,7 +67,7 @@ configured threshold).
 | `arm.aux1` | the AUX1 value actually sent this frame |
 | `input.mode` | `drive`, `menu` (sticks forced neutral, AUX1 low) |
 | `input.device` | `false` while the gamepad is missing |
-| `input.switches` | mapping.toml `[[switches]]` in configuration order: current `position` (index), its `label` (may be empty) and `value_us`; `forced` is `true` while the failsafe position is applied |
+| `input.switches` | mapping.toml `[[switches]]` in configuration order: current `position` (index), its `label` (may be empty) and `value_us`; `forced` is `true` while the failsafe position is applied; `kind` is `cycle` or `momentary` |
 | `tx.synced` | `true` while `OPENTX_SYNC` frames are being received |
 
 ### `alarm`
@@ -100,9 +100,25 @@ this is how the UI navigates.
 {"type": "menu_input", "button": "up"}
 ```
 
-`button` is one of `up`, `down`, `left`, `right`, `a`, `b`, `x`, `y`, `start`.
+`button` is one of `up`, `down`, `left`, `right`, `a`, `b`, `x`, `y`, `start`, and `fn`
+when `buttons.fn` is set in `mapping.toml`.
 The Select button toggles the menu inside the daemon; its effect shows up as
 `input.mode` in the next snapshot.
+
+### `drive_input`
+
+Sent only while `input.mode` is `drive`, for the buttons of the `menu_input` list that have
+no driving role: not the arm, deadman, turbo or menu button, and not a `[[switches]]` button.
+With the R36S mapping that is the D-pad, `a`, `b`, `start` and `fn`. The UI uses them for
+its views (map pan and zoom, view selection); they never change a channel.
+
+```json
+{"type": "drive_input", "button": "up", "pressed": true}
+```
+
+Every press is followed by its release (`"pressed": false`), so the UI can repeat a held
+button. A tap shorter than one TX period gives both in the same period. A button held when
+the menu opens, or when the gamepad is lost, is released then.
 
 ### `params`
 

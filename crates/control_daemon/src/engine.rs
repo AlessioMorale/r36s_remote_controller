@@ -91,6 +91,8 @@ pub struct Engine {
     turbo_edge: EdgeDetector,
     menu_edge: EdgeDetector,
     menu_button_edges: Vec<EdgeDetector>,
+    /// Per `mapping.drive_buttons` entry: a press was sent as `drive_input` and not yet its release
+    drive_held: Vec<bool>,
     switch_edges: Vec<EdgeDetector>,
     last_input_seq: u64,
 
@@ -133,6 +135,7 @@ impl Engine {
             telemetry: Telemetry::new(config.telemetry.clone()),
             calibration_path: config.input.calibration.clone(),
             menu_button_edges: mapping.menu_buttons.iter().map(|_| EdgeDetector::default()).collect(),
+            drive_held: vec![false; mapping.menu_buttons.len()],
             switch_edges: mapping.switch_buttons.iter().map(|_| EdgeDetector::default()).collect(),
             switches: Switches::new(mapping.config.switches.clone()),
             mapping,
@@ -265,12 +268,12 @@ impl Engine {
         let _ = self.arm_edge.update(&self.mapping.arm, input);
         let turbo_presses = self.turbo_edge.update(&self.mapping.turbo, input);
         let menu_presses = self.menu_edge.update(&self.mapping.menu, input);
-        let menu_events: Vec<&'static str> = self
+        let button_presses: Vec<u32> = self
             .mapping
             .menu_buttons
             .iter()
             .zip(&mut self.menu_button_edges)
-            .filter_map(|((name, source), edge)| (edge.update(source, input) > 0).then_some(*name))
+            .map(|((_, source), edge)| edge.update(source, input))
             .collect();
 
         self.device_present = input.device_present;
@@ -302,9 +305,12 @@ impl Engine {
             },
         );
 
+        self.forward_drive_buttons(input, &button_presses, decision.menu_open);
         if decision.menu_open {
-            for name in menu_events {
-                self.emit(Out::MenuInput(name));
+            for (i, presses) in button_presses.iter().enumerate() {
+                if *presses > 0 {
+                    self.emit(Out::MenuInput(self.mapping.menu_buttons[i].0));
+                }
             }
             if self.calibration_requested {
                 // The center is read now, with the sticks released
@@ -361,6 +367,36 @@ impl Engine {
     }
 
     // ---- IPC --------------------------------------------------------------------------------
+
+    /// `drive_input`: presses and releases of the buttons with no driving role, while the menu is
+    /// closed. A button still held when the menu opens (or the gamepad is lost) is released.
+    fn forward_drive_buttons(&mut self, input: &InputState, presses: &[u32], menu_open: bool) {
+        let mut events = Vec::new();
+        // All four lists are in MENU_BUTTONS order
+        let buttons = self.mapping.menu_buttons.iter().zip(&self.mapping.drive_buttons);
+        for ((((name, source), drive), held), count) in buttons.zip(&mut self.drive_held).zip(presses) {
+            if !drive {
+                continue;
+            }
+            if !menu_open {
+                // Several taps within one TX period each become a press (bounded: the queue is small)
+                for _ in 0..(*count).min(4) {
+                    if *held {
+                        events.push(Out::DriveInput { button: name, pressed: false });
+                    }
+                    events.push(Out::DriveInput { button: name, pressed: true });
+                    *held = true;
+                }
+            }
+            if *held && (menu_open || !source.pressed(input)) {
+                events.push(Out::DriveInput { button: name, pressed: false });
+                *held = false;
+            }
+        }
+        for event in events {
+            self.emit(event);
+        }
+    }
 
     fn emit(&self, message: Out) {
         // Dropping is fine: the UI gets the next snapshot in 100 ms. Never block here.

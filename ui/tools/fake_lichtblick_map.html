@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>fake lichtblick map</title>
+<style>html,body{margin:0;height:100%;background:#0E0B14;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+</head><body>
+<!-- Stand-in for map.html (lichtblick/layout_map.json). Like Lichtblick's 3D panel, the canvas has
+     tabIndex 1000 and pans 7 px per W/A/S/D keydown and zooms x0.95 per wheel event, so the UI's
+     map camera control can be exercised on a desktop. -->
+<canvas tabindex="1000"></canvas>
+<script>
+const c = document.querySelector("canvas");
+const g = c.getContext("2d");
+let ox = 0, oy = 0, scale = 1;              // view offset in screen px at scale 1, zoom
+const walls = [[-6,-4,6,-4],[6,-4,6,5],[6,5,-6,5],[-6,5,-6,-4],[-2,-4,-2,1],[2,5,2,1.5],[-6,2,-3.5,2]];
+function draw() {
+  c.width = c.clientWidth; c.height = c.clientHeight;
+  const ppm = 18 * scale;                   // pixels per metre
+  const cx = c.width / 2 - ox * scale, cy = c.height / 2 + oy * scale;
+  g.fillStyle = "#3A3346"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#F2EFE8"; g.fillRect(cx - 6 * ppm, cy - 5 * ppm, 12 * ppm, 9 * ppm);
+  g.strokeStyle = "#2A2335"; g.lineWidth = 1;
+  for (let m = -20; m <= 20; m++) {
+    g.beginPath(); g.moveTo(cx + m * ppm, cy - 20 * ppm); g.lineTo(cx + m * ppm, cy + 20 * ppm); g.stroke();
+    g.beginPath(); g.moveTo(cx - 20 * ppm, cy + m * ppm); g.lineTo(cx + 20 * ppm, cy + m * ppm); g.stroke();
+  }
+  g.strokeStyle = "#0E0B14"; g.lineWidth = Math.max(2, 0.15 * ppm);
+  for (const [x1, y1, x2, y2] of walls) {
+    g.beginPath(); g.moveTo(cx + x1 * ppm, cy - y1 * ppm); g.lineTo(cx + x2 * ppm, cy - y2 * ppm); g.stroke();
+  }
+  g.strokeStyle = "#C77DFF"; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + 3 * ppm, cy - 2 * ppm); g.lineTo(cx + 4 * ppm, cy - 3.5 * ppm); g.stroke();
+  g.fillStyle = "#C6FF3D";
+  g.beginPath(); g.moveTo(cx + 0.5 * ppm, cy); g.lineTo(cx - 0.35 * ppm, cy - 0.3 * ppm); g.lineTo(cx - 0.35 * ppm, cy + 0.3 * ppm); g.fill();
+}
+c.addEventListener("keydown", (e) => {
+  const d = 7 / scale;
+  if (e.code === "KeyW") oy += d; else if (e.code === "KeyS") oy -= d;
+  else if (e.code === "KeyA") ox -= d; else if (e.code === "KeyD") ox += d; else return;
+  draw();
+});
+c.addEventListener("wheel", (e) => { scale *= e.deltaY < 0 ? 1 / 0.95 : 0.95; draw(); });
+addEventListener("resize", draw);
+draw();
+</script>
+</body></html>

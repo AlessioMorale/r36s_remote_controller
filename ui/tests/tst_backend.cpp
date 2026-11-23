@@ -13,6 +13,7 @@
 #include <QtTest>
 
 #include "AlarmModel.h"
+#include "AlarmTone.h"
 #include "AppConfig.h"
 #include "IpcClient.h"
 #include "IpcFraming.h"
@@ -459,6 +460,79 @@ class TstBackend : public QObject {
     cfg.setApActive(false);
     QCOMPARE(cfg.robotHost(), QString("10.147.17.10"));
     QCOMPARE(spy.size(), 2);
+  }
+
+  void alarmToneGstreamer() {
+#if RC_UI_HAS_GST_SOUND
+    if (!qEnvironmentVariableIsSet("RC_TEST_GST_SOUND")) QSKIP("set RC_TEST_GST_SOUND=1 (needs wavparse and alsasink)");
+    {
+      // Loops: still playing after more than one pass of the 1 s tone.
+      AlarmTone tone(QStringLiteral("fakesink sync=true"));
+      tone.setActive(true);
+      QTRY_VERIFY(tone.playing());
+      QTest::qWait(2500);
+      QVERIFY(tone.playing());
+      QCOMPARE(tone.error(), QString());
+      tone.setActive(false);
+      QVERIFY(!tone.playing());
+    }
+    {
+      // A sound card that cannot be opened is reported, not silent.
+      AlarmTone tone(QStringLiteral("alsasink device=hw:99"));
+      tone.setActive(true);
+      QTRY_VERIFY(!tone.error().isEmpty());
+      QVERIFY(!tone.playing());
+      qInfo() << "reported:" << tone.error();
+    }
+#else
+    QSKIP("built without the GStreamer alarm tone");
+#endif
+  }
+
+  void mapView() {
+    QCoreApplication::setOrganizationName(QStringLiteral("pizzarobotics-tests"));
+    QSettings().remove(QStringLiteral("ui/view"));
+    AppConfig cfg;
+    // (No raw strings with "//" here: moc reads them as comments and drops the class.)
+    cfg.loadFromJson(QJsonObject{
+        {"robot", QJsonObject{{"host", "10.1.2.3"}, {"bridge_port", 8765}, {"signaller_port", 8443}}},
+        {"video", QJsonObject{{"source", "webrtc"}}},
+        {"lichtblick", QJsonObject{{"url", "file:" "///lb/index.html?ds.url=ws%3A%2F%2F{host}%3A{port}"}}}});
+    QCOMPARE(cfg.view(), QString("video"));
+    QCOMPARE(cfg.lichtblickUrl(), QString("file:///lb/index.html?ds.url=ws%3A%2F%2F10.1.2.3%3A8765"));
+    QCOMPARE(cfg.probePort(), 8443);
+    if (!cfg.mapAvailable()) {
+      cfg.setView("map");
+      QCOMPARE(cfg.view(), QString("video"));  // built without WebEngine: no map
+      QSettings().remove(QStringLiteral("ui/view"));
+      return;
+    }
+    QSignalSpy views(&cfg, &AppConfig::viewChanged);
+    QSignalSpy urls(&cfg, &AppConfig::lichtblickUrlChanged);
+    cfg.setView("map");
+    QCOMPARE(cfg.view(), QString("map"));
+    QCOMPARE(cfg.lichtblickUrl(), QString("file:///lb/map.html?ds.url=ws%3A%2F%2F10.1.2.3%3A8765"));
+    QCOMPARE(cfg.probePort(), 8765);  // the map is Lichtblick: probe the bridge, not the signaller
+    cfg.setView("map");
+    cfg.setView("bogus");
+    QCOMPARE(views.size(), 1);
+    QCOMPARE(urls.size(), 1);
+    cfg.setApActive(true);  // the robot moves: so does the page
+    QCOMPARE(urls.size(), 2);
+
+    // Persisted, and lichtblick.map_url wins over the derived page.
+    AppConfig next;
+    next.loadFromJson(QJsonObject{{"lichtblick", QJsonObject{{"map_url", "file:" "///m.html?h={host}"}}}});
+    next.restorePersistedView();
+    QCOMPARE(next.view(), QString("map"));
+    QCOMPARE(next.lichtblickUrl(), QString("file:///m.html?h=10.147.17.10"));
+
+    // Lichtblick off: no map, whatever was chosen.
+    AppConfig off;
+    off.loadFromJson(json(R"({"lichtblick": {"enabled": false}, "ui": {"view": "map"}})"));
+    QVERIFY(!off.mapAvailable());
+    QCOMPARE(off.view(), QString("video"));
+    QSettings().remove(QStringLiteral("ui/view"));
   }
 
   void wifiModeAgainstFakeNmcli() {

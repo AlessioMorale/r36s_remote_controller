@@ -15,7 +15,9 @@
 #endif
 
 #include "AlarmModel.h"
+#include "AlarmTone.h"
 #include "AppConfig.h"
+#include "VolumeKeys.h"
 #include "HostBattery.h"
 #include "IpcClient.h"
 #include "NetStatus.h"
@@ -75,6 +77,7 @@ int main(int argc, char** argv) {
   parser.addOption({QStringLiteral("windowed"), QStringLiteral("Do not go fullscreen (desktop testing).")});
   parser.addOption({QStringLiteral("mute"), QStringLiteral("Disable the alarm tone.")});
   parser.addOption({QStringLiteral("theme"), QStringLiteral("Force theme: dark or light."), QStringLiteral("name")});
+  parser.addOption({QStringLiteral("view"), QStringLiteral("Show video or map, this run only."), QStringLiteral("name")});
   parser.addOption({QStringLiteral("screenshot"),
                     QStringLiteral("Grab the window to <path> after --screenshot-delay ms, then exit."),
                     QStringLiteral("path")});
@@ -88,7 +91,9 @@ int main(int argc, char** argv) {
   if (parser.isSet(QStringLiteral("windowed"))) cfg->setFullscreen(false);
   if (parser.isSet(QStringLiteral("mute"))) cfg->setSoundEnabled(false);
   cfg->restorePersistedTheme();
+  cfg->restorePersistedView();
   if (parser.isSet(QStringLiteral("theme"))) cfg->overrideTheme(parser.value(QStringLiteral("theme")));
+  if (parser.isSet(QStringLiteral("view"))) cfg->overrideView(parser.value(QStringLiteral("view")));
 
   IpcClient ipc(cfg->socketPath(), cfg->reconnectMs(), cfg->requestTimeoutMs());
   TelemetryModel telemetry(cfg->staleUiMs());
@@ -98,6 +103,8 @@ int main(int argc, char** argv) {
   HostBattery host;
   WebrtcVideo webrtc;
   WifiMode wifi(cfg);
+  AlarmTone tone(cfg->audioSink());
+  VolumeKeys volumeKeys(cfg->volumeKeysDevice());
 
   // In access point mode the robot is reached at wifi.ap_robot_host, not over the VPN.
   QObject::connect(&wifi, &WifiMode::changed, &app,
@@ -137,6 +144,8 @@ int main(int argc, char** argv) {
   qmlRegisterSingletonInstance("RcBackend", 1, 0, "Host", &host);
   qmlRegisterSingletonInstance("RcBackend", 1, 0, "Webrtc", &webrtc);
   qmlRegisterSingletonInstance("RcBackend", 1, 0, "Wifi", &wifi);
+  qmlRegisterSingletonInstance("RcBackend", 1, 0, "Tone", &tone);
+  qmlRegisterSingletonInstance("RcBackend", 1, 0, "VolumeKeys", &volumeKeys);
 
   QQmlApplicationEngine engine;
   QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -147,6 +156,7 @@ int main(int argc, char** argv) {
   ipc.start();
   net.start();
   wifi.start();
+  volumeKeys.start();
 
   if (parser.isSet(QStringLiteral("screenshot"))) {
     const QString out = parser.value(QStringLiteral("screenshot"));

@@ -1,7 +1,7 @@
 //! `ctl`: command-line client for the daemon's UI socket, for testing (plan T3.7).
 //!
 //! ```text
-//! ctl watch [--count N] [--only telemetry|alarm|params|menu_input]   print messages
+//! ctl watch [--count N] [--only telemetry|alarm|params|menu_input|drive_input]   print messages
 //! ctl rate                                                            measure telemetry rate
 //! ctl state                                                           one telemetry snapshot
 //! ctl params                                                          print the parameter tree

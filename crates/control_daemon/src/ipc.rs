@@ -108,6 +108,7 @@ fn broadcaster(out: Receiver<Out>, hub: Arc<Mutex<Hub>>, shutdown: Arc<AtomicBoo
             Out::Alarm(event) => (serde_json::to_string(event), Kind::Alarm(event.clone())),
             Out::Params(params) => (serde_json::to_string(params), Kind::Params),
             Out::MenuInput(button) => (Ok(protocol::menu_input(button)), Kind::Plain),
+            Out::DriveInput { button, pressed } => (Ok(protocol::drive_input(button, *pressed)), Kind::Plain),
         };
         let Ok(json) = json else { continue };
         let json = Arc::new(json);

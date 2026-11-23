@@ -55,5 +55,13 @@ Rectangle {
                 }
             }
         }
+        Text {
+            width: col.width
+            visible: Tone.active || Tone.muted
+            text: Tone.muted ? "Alarm tone muted" : "Vol + / − mutes the alarm tone"
+            color: Theme.critText
+            font.family: Theme.mono
+            font.pixelSize: 12
+        }
     }
 }

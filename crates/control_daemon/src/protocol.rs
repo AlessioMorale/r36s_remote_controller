@@ -153,6 +153,8 @@ pub enum Out {
     Alarm(AlarmEvent),
     Params(Box<ParamsMessage>),
     MenuInput(&'static str),
+    /// A button with no driving role, pressed or released while the menu is closed
+    DriveInput { button: &'static str, pressed: bool },
 }
 
 pub fn hello() -> String {
@@ -166,6 +168,10 @@ pub fn hello() -> String {
 
 pub fn menu_input(button: &str) -> String {
     serde_json::json!({"type": "menu_input", "button": button}).to_string()
+}
+
+pub fn drive_input(button: &str, pressed: bool) -> String {
+    serde_json::json!({"type": "drive_input", "button": button, "pressed": pressed}).to_string()
 }
 
 pub fn ack(id: i64, result: &Result<(), String>) -> String {

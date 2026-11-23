@@ -114,6 +114,8 @@ pub struct SwitchView {
     pub value_us: u16,
     /// The failsafe position is being forced
     pub forced: bool,
+    /// "cycle" or "momentary" (mapping.toml `kind`)
+    pub kind: &'static str,
 }
 
 #[derive(Debug, Clone)]
@@ -183,6 +185,10 @@ impl Switches {
                     label: c.positions[p].label.clone(),
                     value_us: c.positions[p].us,
                     forced: self.forced[i],
+                    kind: match c.kind {
+                        SwitchKind::Cycle => "cycle",
+                        SwitchKind::Momentary => "momentary",
+                    },
                 }
             })
             .collect()

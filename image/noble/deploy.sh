@@ -39,7 +39,8 @@ copy_dist() { # /tmp is cleared by a reboot, so this runs before every pass
   cp "$here/provision.sh" "$dist/provision.sh"
   cp "$root"/systemd/*.service "$root"/systemd/*.rules "$dist/systemd/"
   remote 'rm -rf /tmp/rc-dist && mkdir -p /tmp/rc-dist'
-  COPYFILE_DISABLE=1 tar -C "$dist" -cf - . | remote 'tar -C /tmp/rc-dist -xf -'
+  # Compressed: the Lichtblick bundle is mostly JavaScript
+  COPYFILE_DISABLE=1 tar -C "$dist" -czf - . | remote 'tar -C /tmp/rc-dist -xzf -'
   local v line=""
   for v in RC_WIFI_COUNTRY RC_AP_SSID RC_AP_PSK RC_AP_BAND RC_AP_CHANNEL; do
     [ -n "${!v:-}" ] && line+="$v=$(printf '%q' "${!v}")"$'\n'

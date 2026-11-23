@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mock control_daemon for UI development (stdlib only). Implements the daemon
-side of docs/ipc.md: hello, 10 Hz telemetry, alarms, params, menu_input, acks.
+side of docs/ipc.md: hello, 10 Hz telemetry, alarms, params, menu_input, drive_input, acks.
 
     mock_daemon.py --socket /tmp/rc.sock --scenario full [--bridge-port 18765]
 
@@ -18,6 +18,8 @@ Requests are logged to stderr (and --log); acks follow the contract:
 no request can arm / set AUX1; unknown types -> ok:false.
 """
 import argparse
+
+OPTS = {"turbo": False, "home_held": False}  # --turbo, --home-held
 import json
 import os
 import socket
@@ -96,13 +98,15 @@ class State:
             "status": {"text": "RDY", "age_ms": 2800 if lost else 300, "stale": lost},
             "arm": {"state": "disarmed" if (menu or lost) else "armed", "deadman": not (menu or lost),
                     "aux1": not (menu or lost)},
-            "input": {"mode": "menu" if menu else "drive", "device": True, "turbo": False,
+            "input": {"mode": "menu" if menu else "drive", "device": True, "turbo": OPTS["turbo"],
                       "switches": [
                           {"name": "mode", "channel": 8, "position": 0 if forced else 1,
                            "label": "Teleop" if forced else "Assisted",
-                           "value_us": 1000 if forced else 1500, "forced": forced},
-                          {"name": "home", "channel": 6, "position": 0, "label": "",
-                           "value_us": 1000, "forced": forced},
+                           "value_us": 1000 if forced else 1500, "forced": forced, "kind": "cycle"},
+                          {"name": "home", "channel": 6, "position": 1 if OPTS["home_held"] and not forced else 0,
+                           "label": "Home" if OPTS["home_held"] and not forced else "",
+                           "value_us": 2000 if OPTS["home_held"] and not forced else 1000, "forced": forced,
+                           "kind": "momentary"},
                       ]},
             "channels": [1500] * 4 + [1000 if forced else 2000, 1000, 1000, 1000,
                                       1000 if forced else 1500] + [1500] * 7,
@@ -228,9 +232,13 @@ def broadcaster(st, script):
         tel = st.telemetry()
         while script and time.time() - start >= script[0][0]:
             _, btn = script.pop(0)
+            if btn[0] in "+-":   # +up / -up: drive_input press / release
+                msg = {"type": "drive_input", "button": btn[1:], "pressed": btn[0] == "+"}
+            else:
+                msg = {"type": "menu_input", "button": btn}
             for c in clients:
                 try:
-                    c({"type": "menu_input", "button": btn})
+                    c(msg)
                 except OSError:
                     pass
         for c in clients:
@@ -260,8 +268,13 @@ def main():
                     help="listen on this TCP port (127.0.0.1) as a stand-in robot bridge; default: only for full/cycle if given")
     ap.add_argument("--log", help="also append the request log to this file")
     ap.add_argument("--script", default="",
-                    help="menu_input script 'sec:button,...' e.g. 2:down,3:right,4:a")
+                    help="menu_input script 'sec:button,...' e.g. 2:down,3:right,4:a; "
+                         "'+button' / '-button' send drive_input press / release, e.g. 2:+fn,2.1:-fn")
+    ap.add_argument("--turbo", action="store_true", help="report turbo on")
+    ap.add_argument("--home-held", action="store_true", help="report the home switch held (while armed)")
     args = ap.parse_args()
+    OPTS["turbo"] = args.turbo
+    OPTS["home_held"] = args.home_held
 
     st = State(args.scenario)
     if args.log:

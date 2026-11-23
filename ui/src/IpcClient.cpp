@@ -102,6 +102,8 @@ void IpcClient::dispatch(const QJsonObject& msg) {
     emit paramsReceived(msg);
   } else if (type == QLatin1String("menu_input")) {
     emit menuInput(msg.value(QLatin1String("button")).toString());
+  } else if (type == QLatin1String("drive_input")) {
+    emit driveInput(msg.value(QLatin1String("button")).toString(), msg.value(QLatin1String("pressed")).toBool());
   } else if (type == QLatin1String("hello")) {
     m_daemonVersion = msg.value(QLatin1String("daemon")).toString();
     m_protocolVersion = msg.value(QLatin1String("version")).toInt();

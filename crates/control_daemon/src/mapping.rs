@@ -155,6 +155,9 @@ pub struct ButtonsConfig {
     pub x: String,
     pub y: String,
     pub start: String,
+    /// The FN button (optional; `evtest` on the device shows its code). Forwarded as `fn`.
+    #[serde(default, rename = "fn")]
+    pub fn_button: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -184,8 +187,10 @@ fn default_neutral_tolerance() -> f32 {
     0.1
 }
 
-/// Menu buttons forwarded to the UI while the menu is open (docs/ipc.md `menu_input`)
-pub const MENU_BUTTONS: [&str; 9] = ["up", "down", "left", "right", "a", "b", "x", "y", "start"];
+/// Menu buttons forwarded to the UI while the menu is open (docs/ipc.md `menu_input`). While
+/// driving, the ones with no driving role are forwarded as `drive_input` ([`Mapping::drive_buttons`])
+/// `fn` follows them when `buttons.fn` is set.
+pub const MENU_BUTTONS: [&str; 10] = ["up", "down", "left", "right", "a", "b", "x", "y", "start", "fn"];
 
 /// A mapping with every name resolved to a code
 #[derive(Debug, Clone)]
@@ -196,8 +201,12 @@ pub struct Mapping {
     pub deadman: ButtonSource,
     pub turbo: ButtonSource,
     pub menu: ButtonSource,
-    /// In [`MENU_BUTTONS`] order
+    /// In [`MENU_BUTTONS`] order (without `fn` when it is not configured)
     pub menu_buttons: Vec<(&'static str, ButtonSource)>,
+    /// Per entry of `menu_buttons`: forwarded to the UI while driving too (`drive_input`), because
+    /// it is not the arm, deadman, turbo or menu button nor a switch. The UI uses these for its
+    /// views (map pan / zoom, view selection); they never reach the channels.
+    pub drive_buttons: Vec<bool>,
     /// In `config.switches` order
     pub switch_buttons: Vec<ButtonSource>,
 }
@@ -223,7 +232,8 @@ impl Mapping {
         let b = &config.buttons;
         let menu_buttons = MENU_BUTTONS
             .iter()
-            .zip([&b.up, &b.down, &b.left, &b.right, &b.a, &b.b, &b.x, &b.y, &b.start])
+            .zip([&b.up, &b.down, &b.left, &b.right, &b.a, &b.b, &b.x, &b.y, &b.start].map(Some).into_iter().chain([b.fn_button.as_ref()]))
+            .filter_map(|(name, spec)| spec.map(|spec| (name, spec)))
             .map(|(name, spec)| Ok((*name, button(spec)?)))
             .collect::<anyhow::Result<Vec<_>>>()?;
         anyhow::ensure!(config.aux_low_us < config.aux_high_us, "aux_low_us >= aux_high_us");
@@ -246,7 +256,12 @@ impl Mapping {
             anyhow::ensure!(!switch_buttons.contains(&source), "switch {}: button used twice", switch.name);
             switch_buttons.push(source);
         }
+        let drive_buttons = menu_buttons
+            .iter()
+            .map(|(_, source)| ![&arm, &deadman, &turbo, &menu].contains(&source) && !switch_buttons.contains(source))
+            .collect();
         Ok(Self {
+            drive_buttons,
             arm,
             deadman,
             turbo,
@@ -390,6 +405,19 @@ mod tests {
             .find(|(m, _)| m.channel == channel)
             .map(|(m, c)| (m.clone(), c))
             .unwrap()
+    }
+
+    #[test]
+    fn drive_buttons_are_the_ones_without_a_driving_role() {
+        let map = r36s_mapping();
+        let forwarded: Vec<&str> = map
+            .menu_buttons
+            .iter()
+            .zip(&map.drive_buttons)
+            .filter_map(|((name, _), drive)| drive.then_some(*name))
+            .collect();
+        // X and Y are the home / set-home switches
+        assert_eq!(forwarded, ["up", "down", "left", "right", "a", "b", "start", "fn"]);
     }
 
     #[test]

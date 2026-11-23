@@ -8,6 +8,7 @@ Rectangle {
     id: scr
     color: Theme.bg
     property bool toneOn: false
+    property bool toneMuted: false
 
     readonly property var l: Telemetry.link
     readonly property var b: Telemetry.battery
@@ -85,7 +86,8 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.WordWrap
-            text: (scr.toneOn ? "Alarm tone on. " : "Alarm tone off. ") +
+            text: (scr.toneMuted ? "Alarm tone muted. " : scr.toneOn ? "Alarm tone on (Vol ± mutes). "
+                   : !AppConfig.soundEnabled ? "Alarm tone off. " : "") +
                   "Check TX module power and antenna, move closer."
             color: Theme.text
             font.family: Theme.font

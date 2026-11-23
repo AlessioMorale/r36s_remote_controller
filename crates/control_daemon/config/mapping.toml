@@ -69,6 +69,7 @@ b = "BTN_SOUTH"
 x = "BTN_NORTH"
 y = "BTN_WEST"
 start = "BTN_START"
+fn = "BTN_MODE"         # FN (0x13c, "GPIO BTN_FN" in the R36S device tree); optional
 
 # Switches: one button drives one channel (6-15) through labelled positions.
 #   kind = "cycle"      each press moves to the next position, wrapping after the last
@@ -78,7 +79,7 @@ start = "BTN_START"
 #                       and the switch resumes from it. Omit it and the switch is never forced.
 #   failsafe_when       "disarmed" (default): not armed, menu open or gamepad lost
 #                       "device_lost": only the gamepad lost
-# Presses are ignored while the menu is open. Labels show in the UI status bar; an empty
+# Presses are ignored while the menu is open. Labels show in the UI Drive tile; an empty
 # label shows nothing. The buttons may not be the arm, deadman, turbo or menu buttons.
 #
 # The robot fails safe on its own when the ELRS link is lost (crsf_joy_node failsafe_axes).

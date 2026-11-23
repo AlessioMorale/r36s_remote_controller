@@ -8,8 +8,8 @@ import RcBackend 1.0
 // (up/down/left/right/a/b), routed here through handle(). Main.qml also maps
 // arrow keys / Enter / Esc to the same handler for desktop testing.
 //
-// Rows are generated: the ELRS section from the module's `params` tree
-// (folders open sub-pages), then Input (stick calibration) and System (network, WiFi
+// Rows are generated: View (video or map, and the map's pan / zoom mode), the ELRS section from
+// the module's `params` tree (folders open sub-pages), then Input (stick calibration) and System (network, WiFi
 // client / access point, theme, versions).
 // Editable values change locally with left/right ("pending"), and A writes them
 // with `param_write`; B reverts a pending value, goes back, or closes the menu.
@@ -27,11 +27,15 @@ Rectangle {
     property string toast: ""
     property bool toastError: false
 
+    // A on "Pan and zoom": the layout hides the menu and routes the buttons to the map.
+    signal mapControlRequested()
+
     readonly property var page: stack[stack.length - 1]
     readonly property var rows: buildRows(page, Params.revision, pending, busy, calibrating,
                                           Net.summary, Net.addresses, Net.robotReachable, Ipc.connected,
                                           Ipc.daemonVersion, AppConfig.theme, AppConfig.robotHost, wifiPending,
-                                          Wifi.available, Wifi.mode, Wifi.wanted, Wifi.busy, Wifi.error, Wifi.apSsid)
+                                          Wifi.available, Wifi.mode, Wifi.wanted, Wifi.busy, Wifi.error, Wifi.apSsid,
+                                          AppConfig.view, Tone.playing, Tone.error, Tone.volume)
     // A function, not a binding: as a property its first evaluation pulled in `rows`, whose
     // onRowsChanged handler writes `current`, which `row` depends on (a binding loop on Qt 6.4).
     function currentRow() { return current >= 0 && current < rows.length ? rows[current] : null }
@@ -82,6 +86,15 @@ Rectangle {
     function buildRows(pg) {
         const r = []
         if (pg.kind === "root") {
+            r.push(section("View"))
+            if (AppConfig.mapAvailable) {
+                r.push({ kind: "view", key: "c:view", label: "Show", value: viewLabel(AppConfig.view) })
+                if (AppConfig.view === "map")
+                    r.push({ kind: "action", key: "a:map", label: "Pan and zoom the map", value: "A" })
+            } else {
+                r.push(info("i:view", "Show", "Video (map needs " + (AppConfig.webEngineAvailable ? "Lichtblick enabled)" : "WebEngine)")))
+            }
+
             const dev = Params.device
             r.push(section("ELRS module" + (dev && dev.name ? " · " + dev.name : "")))
             const kids = Params.childrenOf(0)
@@ -101,6 +114,10 @@ Rectangle {
             wifiRows(r)
             r.push(info("i:bridge", "Robot bridge", Net.robotEndpoint + (Net.robotReachable ? ", reachable" : ", unreachable")))
             r.push({ kind: "choice", key: "c:theme", label: "Theme", value: Theme.dark ? "Night" : "Paper (sunlight)" })
+            if (AppConfig.soundAvailable)
+                r.push({ kind: "action", key: "a:tone", label: "Test alarm tone",
+                         value: !AppConfig.soundEnabled ? "muted in config" : Tone.error !== "" ? Tone.error
+                                : (Tone.playing ? "playing…" : "A") + " · volume " + Math.round(Tone.volume * 100) + "%" })
             r.push(info("i:daemon", "Daemon", Ipc.connected ? (Ipc.daemonVersion || "?") + " · IPC v" + Ipc.protocolVersion
                                                             : "Not connected"))
             r.push(info("i:ui", "UI", AppConfig.uiVersion + (AppConfig.webEngineAvailable ? "" : ", no WebEngine")))
@@ -224,6 +241,11 @@ Rectangle {
         stack = s
     }
     function toggleTheme() { AppConfig.theme = Theme.dark ? "light" : "dark" }
+    function viewLabel(v) { return v === "map" ? "Map" : v === "video" ? "Video" : v }
+    function cycleView(dir) {
+        const v = AppConfig.views
+        AppConfig.view = v[(v.indexOf(AppConfig.view) + dir + v.length) % v.length]
+    }
     function adjustWifi() {
         const base = wifiPending !== "" ? wifiPending : wifiEffective()
         const next = base === "ap" ? "client" : "ap"
@@ -247,6 +269,8 @@ Rectangle {
         }
         case "action":
             if (r.key === "a:reload") send("param_refresh", {}, r.key)
+            else if (r.key === "a:map") mapControlRequested()
+            else if (r.key === "a:tone") { if (AppConfig.soundEnabled) Tone.test(2000) }
             else if (r.key === "a:calibrate") {
                 if (!menu.calibrating) send("calibration_start", {}, r.key)
                 else finishCalibration(true)
@@ -254,6 +278,9 @@ Rectangle {
             break
         case "choice":
             toggleTheme()
+            break
+        case "view":
+            cycleView(1)
             break
         case "wifi":
             if (Wifi.busy) break
@@ -284,6 +311,7 @@ Rectangle {
             if (!r) break
             if (r.kind === "param") adjust(-1)
             else if (r.kind === "choice") toggleTheme()
+            else if (r.kind === "view") cycleView(-1)
             else if (r.kind === "wifi") { if (!Wifi.busy) adjustWifi() }
             else if (stack.length > 1) back()
             break
@@ -291,6 +319,7 @@ Rectangle {
             if (!r) break
             if (r.kind === "param") adjust(1)
             else if (r.kind === "choice") toggleTheme()
+            else if (r.kind === "view") cycleView(1)
             else if (r.kind === "wifi") { if (!Wifi.busy) adjustWifi() }
             else if (r.kind === "folder") enter(r)
             break
@@ -358,6 +387,7 @@ Rectangle {
             readonly property bool isSection: modelData.kind === "section"
             readonly property bool focused: index === menu.current
             readonly property bool editable: modelData.kind === "param" || modelData.kind === "choice" || modelData.kind === "wifi"
+                                           || modelData.kind === "view"
             width: ListView.view.width
             height: isSection ? 28 : 34
             radius: 0

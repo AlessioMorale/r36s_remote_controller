@@ -7,8 +7,8 @@
 | Area | Content |
 |---|---|
 | Left, large | Video (needs WiFi). Below it, a plot strip (needs WiFi). |
-| Right column | Four tiles that never move: **Link** (LQ, RSSI, SNR, TX power), **Robot batt** (V, %, A, mAh), **Robot** (status string), **Drive** (armed or disarmed, deadman, AUX1). The Drive tile is Acid Lime while armed, the one accent on the screen. |
-| Bottom bar | On Slam Violet. Mode (`Drive` / `Menu`), turbo state, the switch positions (one chip per switch whose position has a label: filled when selected, outlined while held at its failsafe), the handheld's IP address, network/VPN state and latency. The network can be WiFi or Ethernet (`Eth`); every network feature works over either. |
+| Right column | Four tiles that never move: **Link** (LQ, RSSI, SNR, TX power), **Robot batt** (V, %, A, mAh), **Robot** (status string), **Drive** (armed or disarmed, deadman, AUX1). The Drive tile is Acid Lime while armed, the one accent on the screen. Its title is the input mode (`Drive` / `Menu`); chips at its top right show turbo and each cycle switch's position (filled when on or selected, outlined when off or held at its failsafe); a momentary switch shows on its last line while held (e.g. `Home · AUX1 high`). |
+| Bottom bar | On Slam Violet. Left: only what is missing or overridden (`No daemon`, `Pad missing`, `Override …`). Right: the handheld's battery, its IP address, and network/VPN state with latency. Every field has a fixed width, so nothing moves when a number changes; a longer text shrinks to fit. The network can be WiFi or Ethernet (`Eth`); every network feature works over either. |
 
 Essential telemetry (right column and bottom bar) comes over ELRS and is the same in every mode. Only the video and plot areas depend on the network (WiFi or Ethernet).
 
@@ -23,6 +23,53 @@ The WebRTC view needs the gst-plugins-rs `webrtcsrc` plugin, which Ubuntu does n
 ![Live WebRTC video](screenshots/webrtc_video.png)
 
 The picture above is the real UI on Qt 6.4 (Ubuntu noble) showing a `videotestsrc` stream from a fake robot.
+
+## Map
+
+The video area can show a top-down map instead of the video. **FN** cycles the views while driving (Video → Map → Video); in the menu, View, **Show** `‹ ›` does the same. The choice is kept across restarts.
+
+The map is a second Lichtblick page, `map.html`, built next to `index.html` with the layout in `lichtblick/layout_map.json`: one 3D panel, orthographic, north up, following `base_link`'s position, showing `/map`, `/scan`, `/plan`, `/explore/frontiers`, the robot model and a 1 m grid. It works with either video source: with `webrtc` the stream is stopped while the map is shown, and the bridge probe moves to the foxglove bridge (8765). It needs the UI built with WebEngine and `lichtblick.enabled`.
+
+The D-pad, Start, B and FN have no driving role, so the daemon forwards them to the UI while driving (`drive_input`, docs/ipc.md) and they work on the map without stopping the robot:
+
+| Button | While driving, map shown |
+|---|---|
+| D-pad | pan (an eighth of the view per press), or in zoom mode up / down zoom in / out (×1.23 per press, from ×0.2 to ×8). Held, it repeats |
+| Start | switch the D-pad between pan and zoom; a chip at the bottom left shows which |
+| B | back to the layout's view, centred on the robot |
+| FN | next view |
+
+`drive_keys` in `/etc/rc/ui.json` picks the buttons: `view` (default `fn`), `map_mode` (`start`), `map_reset` (`b`); `""` turns one off. The names are the daemon's (`up` … `start`, `fn`); a button that is a switch in `mapping.toml` (X and Y by default) is never forwarded. FN is `buttons.fn` in `mapping.toml`: `BTN_MODE` (0x13c), as the R36S device tree (`GPIO BTN_FN`) reports it. An `/etc/rc/mapping.toml` installed before this change has no `fn` line and is not overwritten on deploy, so add `fn = "BTN_MODE"` under `[buttons]` there.
+
+The menu has the same controls, with the robot stopped: View, **Pan and zoom the map** (there while the map is shown) hides the menu and the buttons move the map; the menu mode stays on, so the sticks are still held neutral.
+
+| Button | Menu map mode |
+|---|---|
+| D-pad | pan (an eighth of the view per press) |
+| X / Y | zoom in / out (×1.23 per press, from ×0.2 to ×8) |
+| A | back to the layout's view, centred on the robot |
+| B | back to the menu |
+| Select | close the menu; the map keeps its position |
+
+The page has no pointer, so the UI sends the events Lichtblick's 3D panel already handles to its canvas: W/A/S/D key presses (with Alt, screen-space pan) and wheel steps. The page is reloaded on every view switch, robot address change or restart, and then starts again from the layout's view.
+
+| Map | Zoom while driving | Pan and zoom from the menu |
+|---|---|---|
+| ![Map view](screenshots/map.png) | ![Zoom while driving](screenshots/map_drive.png) | ![Pan and zoom](screenshots/map_control.png) |
+
+The screenshots use `ui/tools/fake_lichtblick_map.html`, a stand-in that reacts to the same events.
+
+`/etc/rc/ui.json`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `lichtblick.map_url` | `lichtblick.url` with `/index.html` replaced by `/map.html` | The map page, `{host}` and `{port}` expanded as in `url` |
+| `ui.view` | `video` | The view on first start, before a choice is made with FN or the menu |
+| `drive_keys` | `{"view": "fn", "map_mode": "start", "map_reset": "b"}` | The buttons above |
+
+`image/noble/build.sh` builds the pinned Lichtblick bundle (once per version, cached in the `rc-lichtblick-cache` volume), bakes `index.html` and `map.html` from the layouts in `lichtblick/` on every build, and `deploy.sh` installs them in `/opt/kvn_remote_control/lichtblick`. So a layout change only needs `image/noble/deploy.sh user@host`. `RC_LICHTBLICK=0` skips the bundle and keeps the one on the device. Provisioning also installs the WebEngine runtime (`qml6-module-qtwebengine`), and `provision.sh --verify` checks both pages.
+
+Both pages share the `file://` origin and one WebEngine profile, and Lichtblick only uses the baked layout while it has none saved. The script that bake_index.py puts in front of the app clears the saved layouts on every load (IndexedDB `lichtblick-layouts`, localStorage `studio.profile-data` and `studio.layout`). Without it, the map page reopens the video layout, so a bundle baked before this change shows the camera image in the map view.
 
 ## Look and feel
 
@@ -60,16 +107,18 @@ stateDiagram-v2
 | L2 | robot mode: Teleop → Assisted → Auto (armed only; Teleop while disarmed) | n/a |
 | X (hold) | return home (AUX3; robot mode Assisted or Auto) | n/a |
 | X + Y (hold 1.5 s) | set the home pose (AUX3 + AUX4) | n/a |
-| D-pad up/down | n/a | move |
-| D-pad left/right | n/a | change a value |
+| D-pad up/down | map: pan, or zoom | move |
+| D-pad left/right | map: pan | change a value |
 | A | n/a | open folder, apply value, run action |
-| B | n/a | revert value, go back, close at root |
+| B | map: reset | revert value, go back, close at root |
+| Start | map: D-pad pan / zoom | n/a |
+| FN | next view (video, map) | n/a |
 
-While the menu is open the sticks are forced neutral and the robot is not driven. L2, X and Y are switches defined in `mapping.toml` (`[[switches]]`, design §5.1); the buttons, labels and failsafe positions are configured there.
+While the menu is open the sticks are forced neutral and the robot is not driven. The map's pan and zoom mode uses the menu buttons differently; see [Map](#map). L2, X and Y are switches defined in `mapping.toml` (`[[switches]]`, design §5.1); the buttons, labels and failsafe positions are configured there.
 
 ## Menu
 
-Sections, top to bottom: **ELRS module** (the TX module's own parameters: packet rate, telemetry ratio, power, bind), **Input** (stick calibration), **System** (network/VPN with the active interface, every connected interface's IP address, WiFi mode, robot bridge, theme, versions). Values with `‹ ›` are editable; a change is sent to the module, or the WiFi switched, only when you press A.
+Sections, top to bottom: **View** (video or map, and the map's pan and zoom mode), **ELRS module** (the TX module's own parameters: packet rate, telemetry ratio, power, bind), **Input** (stick calibration), **System** (network/VPN with the active interface, every connected interface's IP address, WiFi mode, robot bridge, theme, versions). Values with `‹ ›` are editable; a change is sent to the module, or the WiFi switched, only when you press A.
 
 | ELRS parameters | System |
 |---|---|
@@ -111,6 +160,29 @@ Setting it up: `RC_WIFI_COUNTRY=<code> RC_AP_PSK=<passphrase> image/noble/deploy
 
 * a NetworkManager profile for SSID `kvn-rc` with the static address 10.42.0.10/24, and a higher `connection.autoconnect-priority` than its usual network, so it joins the handheld whenever the AP is on;
 * its firewall to accept the bridge (8765) and signalling (8443) ports from 10.42.0.0/24, not only on ZeroTier.
+
+## Alarm tone
+
+Loud alarms sound a tone (`resources/alarm.wav`, looped) while they are active. The UI plays it with GStreamer straight to ALSA (`alsasink`, from `gstreamer1.0-alsa`), so no sound server is needed. Noble's Qt Multimedia only plays through PulseAudio, which the UI service does not have, so the earlier QSoundEffect version was silent without a warning. Desktop builds without GStreamer still use Qt Multimedia.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ui.sound` | `true` | `false` mutes the tone (`--mute` does the same for one run) |
+| `ui.volume_keys_device` | `""` | Name substring of the volume buttons' input device; empty: the first device with a volume-up key |
+| `ui.audio_sink` | `alsasink` | GStreamer sink description, e.g. `alsasink device=hw:0` for a card other than ALSA's default |
+
+It sounds only when something that was connected drops: an alarm already active while the UI connects to the daemon (for example `ELRS link lost` with the link never up yet) stays silent until it clears once, and `Control daemon not connected` stays silent until the daemon has been connected. The banners and the ELRS-lost screen show either way.
+
+The side volume buttons (R36S `gpio-keys-vol`) work in every mode:
+
+| While | Vol + / Vol − |
+|---|---|
+| the tone sounds | mute it for the alarms sounding now. A new alarm sounds again, and so does one that clears and comes back |
+| otherwise | tone volume, 10 % to 100 % in 10 % steps, with a short beep at the new level; kept across restarts |
+
+Volume never goes below 10 %: muting is per alarm, so a later alarm is never silent. The UI reads the buttons itself (the control daemon does not use them), from the first input device with a volume-up key, or the one whose name contains `ui.volume_keys_device`. On the desktop, PageUp and PageDown stand in for them.
+
+To check it: menu, System, **Test alarm tone** plays it for 2 s. If it can't play, that row shows the error, and the journal has a `rc.tone` warning with GStreamer's reason (`journalctl -u rc-ui`). If it plays with no error but nothing is heard, look at the mixer (`amixer -c rk817int`, speaker and playback switches and volume).
 
 ## Degraded states
 

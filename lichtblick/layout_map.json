@@ -1,0 +1,96 @@
+{
+  "configById": {
+    "3D!map01": {
+      "cameraState": {
+        "perspective": false,
+        "distance": 12,
+        "phi": 0.01,
+        "thetaOffset": 0,
+        "target": [0, 0, 0],
+        "targetOffset": [0, 0, 0],
+        "targetOrientation": [0, 0, 0, 1],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "followTf": "base_link",
+      "followMode": "follow-position",
+      "scene": {
+        "enableStats": false,
+        "backgroundColor": "#0E0B14",
+        "labelScaleFactor": 0,
+        "transforms": {
+          "showLabel": false,
+          "axisScale": 2,
+          "lineWidth": 0
+        }
+      },
+      "transforms": {
+        "frame:map": { "visible": false },
+        "frame:odom": { "visible": false }
+      },
+      "topics": {
+        "/map": {
+          "visible": true,
+          "colorMode": "custom",
+          "minColor": "#F2EFE8",
+          "maxColor": "#0E0B14",
+          "unknownColor": "#3A3346",
+          "invalidColor": "#9400D3",
+          "alpha": 1,
+          "frameLocked": false
+        },
+        "/scan": {
+          "visible": true,
+          "pointSize": 3,
+          "colorMode": "flat",
+          "flatColor": "#C6FF3D",
+          "decayTime": 0
+        },
+        "/plan": {
+          "visible": true,
+          "type": "line",
+          "lineWidth": 0.06,
+          "gradient": ["#C77DFF", "#C77DFF"]
+        },
+        "/robot_description": {
+          "visible": true
+        },
+        "/explore/frontiers": {
+          "visible": true
+        }
+      },
+      "layers": {
+        "grid01": {
+          "layerId": "foxglove.Grid",
+          "instanceId": "grid01",
+          "visible": true,
+          "frameLocked": true,
+          "label": "1 m grid",
+          "size": 40,
+          "divisions": 40,
+          "lineWidth": 1,
+          "color": "#2A2335",
+          "position": [0, 0, -0.01],
+          "rotation": [0, 0, 0]
+        }
+      },
+      "publish": {
+        "type": "point",
+        "poseTopic": "/move_base_simple/goal",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {}
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": "3D!map01"
+}

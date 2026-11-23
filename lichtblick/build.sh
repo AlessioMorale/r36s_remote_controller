@@ -12,7 +12,10 @@
 # (package.json: "web:build:prod": "webpack --mode production ... web/webpack.config.ts";
 #  packageManager yarn@4.17.0, engines node >=20, Docker build image node:22.)
 # The bundle lands in web/.webpack; this script copies it to out_dir and bakes
-# layout.json plus a workspace seed (sidebars closed) into index.html (bake_index.py). THIS SCRIPT HAS NOT BEEN RUN END TO END (heavy build).
+# layout.json plus a workspace seed (sidebars closed) into index.html (bake_index.py), and
+# layout_map.json into map.html, the UI's map view (same bundle, another default layout).
+# image/noble/build.sh runs it in a node:22 container (about 1.5 min on Apple Silicon, cached
+# per commit) and ships the result; run it by hand only to build a bundle elsewhere.
 #
 # Layout injection: upstream's index.html contains
 #   globalThis.LICHTBLICK_SUITE_DEFAULT_LAYOUT = [/*LICHTBLICK_SUITE_DEFAULT_LAYOUT_PLACEHOLDER*/][0];
@@ -23,6 +26,7 @@
 #
 # Runtime URL (built by the UI from config):
 #   file:///opt/kvn_remote_control/lichtblick/index.html?ds=foxglove-websocket&ds.url=ws%3A%2F%2F<robot-zt-ip>%3A8765&openIn=web
+# and the same with map.html for the map view.
 # Needs: git, node >= 20, corepack (ships with node), network access.
 set -euo pipefail
 
@@ -61,7 +65,9 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R "$BUNDLE"/. "$OUT"/
 
-# Bake the fixed layout and the closed-sidebar workspace seed into index.html.
+# Bake the fixed layouts and the closed-sidebar workspace seed: the map page first, from the
+# fresh index.html, then index.html itself.
+python3 "$HERE/bake_index.py" "$OUT/index.html" "$HERE/layout_map.json" "$OUT/map.html"
 python3 "$HERE/bake_index.py" "$OUT/index.html" "$HERE/layout.json"
 
 {
